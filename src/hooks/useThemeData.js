@@ -98,11 +98,16 @@ export function useThemeData() {
 /**
  * The color context a section renders in: `'light'`, `'medium'` or `'dark'`.
  *
- * A section pinned with `theme:` renders in that context. One that follows the site — no
- * `theme:` — renders in the site's current scheme, so on a dark-scheme site it is `'dark'`.
- * This is how a component reads its context for its own logic, a light or dark logo say:
- * `theme` is a setting of the section, never one of the component's params. ⛔ Until
- * 2026-09-28 a section that follows the site read as `'light'` whatever the scheme.
+ * A section pinned to `light` or `dark` renders in that context in either scheme. One that
+ * follows the site — no `theme:` — renders in the site's current scheme, so on a dark-scheme site
+ * it is `'dark'`. A surface that follows the scheme answers by what it is in the current one:
+ * `medium` is `'medium'` under a light scheme and `'dark'` under a dark one, and a site's own
+ * surface (`theme: brand`, named in `theme.yml`) is `'dark'` under a dark scheme where it has a
+ * dark version, `'light'` otherwise. This is how a component reads its context for its own logic,
+ * a light or dark logo say: `theme` is a setting of the section, never one of the component's
+ * params. ⛔ Until 2026-09-28 a section that follows the site read as `'light'` whatever the
+ * scheme. ⛔ Until 2026-11-28 `medium` kept its light tokens under a dark scheme, and read
+ * `'medium'` in both.
  *
  * @param {Object} block - The section's Block
  * @returns {'light'|'medium'|'dark'}
@@ -116,8 +121,14 @@ export function useThemeData() {
 export function useColorContext(block) {
   const { scheme } = useAppearance()
   const pinned = block?.themeName
-  if (pinned === 'light' || pinned === 'medium' || pinned === 'dark') return pinned
-  return scheme === 'dark' ? 'dark' : 'light'
+  const dark = scheme === 'dark'
+  if (pinned === 'light' || pinned === 'dark') return pinned
+  if (pinned === 'medium') return dark ? 'dark' : 'medium'
+  const theme = block?.website?.themeData
+  if (pinned && theme?.contexts && Object.hasOwn(theme.contexts, pinned)) {
+    return dark && theme.darkContexts && Object.hasOwn(theme.darkContexts, pinned) ? 'dark' : 'light'
+  }
+  return dark ? 'dark' : 'light'
 }
 
 /**
