@@ -19,6 +19,7 @@ export { Image } from './components/Image/index.js'
 // a plain fixed+z-index element cannot escape a layout area.
 export { Overlay } from './components/Overlay/index.js'
 export { SafeHtml } from './components/SafeHtml/index.js'
+export { StructuredData, useStructuredDataIds } from './components/StructuredData/index.js'
 export { Icon } from './components/Icon/index.js'
 
 // Typography
