@@ -14,7 +14,7 @@
  *
  * @param {Object} props
  * @param {Object} props.block - The section's block — its `block.background`, normalized by core
- * @param {string} [props.className] - Classes on the background layer
+ * @param {string} [props.className] - Classes on the background layer, beside a named background's own
  *
  * @example
  * function Hero({ content, block }) {
@@ -31,7 +31,12 @@ export function SectionBackground({ block, className }) {
   if (!background?.mode) return null
   const Renderer = globalThis.uniweb?.backgroundRenderer
   if (!Renderer) return null
-  return <Renderer {...background} className={className} />
+  // ⭐ A named background a foundation draws (`backgrounds:` in its main.js, `className`, mode `art`)
+  // carries its class in the background itself, and the component's classes join it, never replace
+  // it. ⛔ Until 2026-11-28 `className={className}` replaced it, so a section drawing its own
+  // background drew none of a foundation's art, the class gone from the layer.
+  const classes = [background.className, className].filter(Boolean).join(' ')
+  return <Renderer {...background} className={classes || undefined} />
 }
 
 export default SectionBackground

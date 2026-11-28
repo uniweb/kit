@@ -28,6 +28,14 @@ describe('SectionBackground', () => {
     expect(html).toBe('<div data-mode="color" data-color="red" class="rounded"></div>')
   })
 
+  it("⭐ keeps a named background's own class, and adds the component's beside it (2026-11-28)", () => {
+    const art = { mode: 'art', className: 'bg-glow-corner' }
+    withBackgroundRenderer(Echo, () => {
+      expect(renderToStaticMarkup(<SectionBackground block={{ background: art }} />)).toContain('class="bg-glow-corner"')
+      expect(renderToStaticMarkup(<SectionBackground block={{ background: art }} className="rounded" />)).toContain('class="bg-glow-corner rounded"')
+    })
+  })
+
   it('draws nothing for a section without a background', () => {
     const html = withBackgroundRenderer(Echo, () => renderToStaticMarkup(<SectionBackground block={{ background: null }} />))
     expect(html).toBe('')
