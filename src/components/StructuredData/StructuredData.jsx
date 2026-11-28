@@ -35,7 +35,8 @@
  *   return <>…<StructuredData data={faq} /></>
  * }
  */
-import { structuredDataIds } from '@uniweb/core'
+import { structuredDataIds, absoluteUrl } from '@uniweb/core'
+import { standardStructuredData } from '@uniweb/schemas/structured-data'
 
 /** A value without its empty parts, at every depth: null, undefined, '', [] and {}. */
 function compact(value) {
@@ -64,6 +65,49 @@ function compact(value) {
  */
 export function useStructuredDataIds(block) {
   return structuredDataIds(block?.website, block?.page)
+}
+
+/**
+ * A standard record (`@std/location`, `@std/article`, `@std/event`, `@std/person`, `@std/product`,
+ * `@std/service`, `@std/testimonial`, `@std/publication`) as the schema.org node a section states for
+ * it, for `<StructuredData data={…} />`: the type's own mapping against its fields
+ * (`@uniweb/schemas/structured-data`), with the page's `@id`s and the site's address. A location
+ * gives its address in parts, its geo point and its opening hours; an article its author and dates,
+ * published by the site's publisher; a testimonial a review of the publisher.
+ *
+ * The record is as the section receives it, its brief at the top or whole. With `main`, it is the
+ * subject of its page (a record's own page, under `[slug]`): its node takes the page's address and
+ * points at the page (`mainEntityOfPage`). Null for a type with no mapping, or a record that states
+ * nothing.
+ *
+ * @param {Object} block - the section's Block
+ * @param {string} type - the record's data schema, such as `@std/event`
+ * @param {Object} record - one record, as served
+ * @param {Object} [options]
+ * @param {boolean} [options.main] - the record is its page's subject
+ * @param {string} [options.url] - the record's own page, where it isn't this one
+ * @param {string} [options.type] - a more specific schema.org type, such as `Dentist` or `BlogPosting`
+ * @param {string} [options.currency] - an ISO code, for a price
+ * @returns {Object|null}
+ *
+ * @example
+ * const node = recordStructuredData(block, '@std/event', content.data.event, { main: true })
+ * return <>…<StructuredData data={node} /></>
+ *
+ * // A list states each record:
+ * <StructuredData data={content.data.locations.map((place) => recordStructuredData(block, '@std/location', place, { type: 'Dentist' }))} />
+ */
+export function recordStructuredData(block, type, record, options = {}) {
+  const website = block?.website
+  const page = block?.page
+  const ids = structuredDataIds(website, page)
+  const pageAddress = options.main && page ? website?.getPageUrl?.(page) ?? null : null
+  return standardStructuredData(type, record, {
+    ...options,
+    ids,
+    absolute: (path) => absoluteUrl(website?.url, path),
+    url: options.url ? absoluteUrl(website?.url, options.url) : pageAddress,
+  })
 }
 
 export function StructuredData({ data }) {

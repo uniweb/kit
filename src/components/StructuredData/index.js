@@ -1,1 +1,1 @@
-export { StructuredData, useStructuredDataIds, default } from './StructuredData.jsx'
+export { StructuredData, useStructuredDataIds, recordStructuredData, default } from './StructuredData.jsx'
