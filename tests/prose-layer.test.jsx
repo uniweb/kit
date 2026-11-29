@@ -212,10 +212,13 @@ describe('where the cascade decides, it decides as Typography did', () => {
 describe('the variables a foundation declares are the ones the rules read', () => {
   it('each name, and each default the fallback the rule falls back to', async () => {
     const { proseVars } = await import('../src/prose-vars.js')
+    // The line height's fallback is each step's own times `--prose-lines`, which is 1 unless
+    // looks.css binds it to a site's `type-lines` (tests/looks.test.js).
+    const fallbacks = { 'prose-leading': 'calc(var(--_prose-leading) * var(--prose-lines, 1))' }
     for (const [name, { default: value }] of Object.entries(proseVars)) {
       // A declared default is written on :root, so it must be the rule's own
       // fallback; one that differed would override every step without a word.
-      const read = value === undefined ? `var(--${name}, var(--_${name}))` : `var(--${name}, ${value})`
+      const read = value === undefined ? `var(--${name}, ${fallbacks[name] ?? `var(--_${name})`})` : `var(--${name}, ${value})`
       expect(code, name).toContain(read)
     }
   })

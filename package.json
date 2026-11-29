@@ -11,7 +11,8 @@
     "./prose-tokens.css": "./src/prose-tokens.css",
     "./prose-vars": "./src/prose-vars.js",
     "./callout-tokens.css": "./src/callout-tokens.css",
-    "./math-tokens.css": "./src/math-tokens.css"
+    "./math-tokens.css": "./src/math-tokens.css",
+    "./looks.css": "./src/looks.css"
   },
   "files": [
     "src",

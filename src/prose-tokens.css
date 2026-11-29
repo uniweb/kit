@@ -408,7 +408,8 @@
     --_prose-caption-leading: 1.4285714;
     --_prose-caption-gap: 0.8571429em;
     font-size: calc(var(--prose-size, 1rem) * var(--_prose-step));
-    line-height: var(--prose-leading, var(--_prose-leading));
+    /* `--prose-lines` multiplies each step's leading; only looks.css binds it, to `type-lines`. */
+    line-height: var(--prose-leading, calc(var(--_prose-leading) * var(--prose-lines, 1)));
     max-width: var(--prose-measure, 65ch);
     color: var(--body);
   }
