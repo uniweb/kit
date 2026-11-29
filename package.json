@@ -7,6 +7,7 @@
     ".": "./src/index.js",
     "./package.json": "./package.json",
     "./xref": "./src/xref/index.js",
+    "./proof": "./src/utils/proof.js",
     "./theme-tokens.css": "./src/theme-tokens.css",
     "./prose-tokens.css": "./src/prose-tokens.css",
     "./prose-vars": "./src/prose-vars.js",
