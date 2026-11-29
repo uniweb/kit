@@ -34,9 +34,10 @@
  * Lifecycle: built once per website at runtime initialization (see
  * runtime/src/setup.js / ssr-renderer.js's initPrerender — they detect
  * `foundation.xref` and trigger the build). Consumers read it via
- * `getXrefRegistry(website)`. When the website becomes unreachable
- * (page navigation, editor preview swap), the WeakMap entry is GC-
- * eligible automatically.
+ * `getXrefRegistry(website)`. It lasts the whole visit, since every
+ * page renders on the same website. When the website becomes
+ * unreachable (the document unloads, an editor preview swap), the
+ * WeakMap entry is GC-eligible automatically.
  *
  * Output shape per entry:
  *   {
