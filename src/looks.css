@@ -7,10 +7,10 @@
  *   @import "tailwindcss";
  *   @import "@uniweb/kit/looks.css";
  *
- * and declare the variables in main.js `vars`, each a number with 1 as its default
- * (`shape: { type: 'select', options: ['0', '0.5', '1', '2'], default: '1' }`). The declaration is
- * what lets a site set one in theme.yml, and the editor and agents offer it; this file only makes
- * Tailwind's own sizes follow it.
+ * and declare the variables in main.js `vars`, each a number with the standard's default, 1 for a
+ * size and 0 for `type-weight` (`shape: { type: 'select', options: ['0', '0.5', '1', '2'], default: '1' }`).
+ * The declaration is what lets a site set one in theme.yml, and the editor and agents offer it; this
+ * file only makes Tailwind's own sizes, and kit's prose, follow it.
  *
  * ⭐ IN `@theme default`, as Tailwind declares its own scales: a size the foundation sets in its own
  * `@theme` wins, before or after this import, and stays the foundation's at every step. To make one
@@ -23,13 +23,18 @@
  * its text is a heading, and only the foundation knows which spacing is a section's, so each is the
  * foundation's to apply to its own styles. Nor the line heights of the large text sizes (`text-xl`
  * and up), which are a design's headings as often as not, and whose leading of 1 would overlap its
- * lines at `type-lines` below 1.
+ * lines at `type-lines` below 1. Nor a heading's weight (`type-weight`) or letter-spacing
+ * (`type-letters`) in Tailwind's scales, whose weights and tracking are every text's: the foundation
+ * adds the step to its headings' own.
  * ⚖️ The page's base line height is set on `html` in `@layer base`, after Tailwind's preflight. A
  * foundation that sets its own there writes it after this import, the one order in which this would
  * replace it; one set on `body`, or outside a layer, stays its own either way.
- * Kit's prose follows `type-lines` through `--prose-lines`, which only this file binds
- * (prose-tokens.css), since the theme writes a variable a site sets whether or not its foundation
- * declared it. A site's own `--prose-leading` still wins.
+ * Kit's prose follows `type-lines` through `--prose-lines`, and its headings' weights follow
+ * `type-weight` through `--prose-heading-weight`, which only this file binds (prose-tokens.css),
+ * since the theme writes a variable a site sets whether or not its foundation declared it. A site's
+ * own `--prose-leading` still wins. Its headings' letter-spacing is the foundation's, since kit's
+ * prose sets none: a rule here would replace the foundation's own, so the foundation adds
+ * `type-letters` to it.
  * Shadow colours and opacities (`shadow-red-500`, `shadow-md/50`) keep working: Tailwind adds the
  * utility's colour to each shadow here as it does to its own.
  */
@@ -106,5 +111,6 @@
 
   :root {
     --prose-lines: var(--type-lines, 1);
+    --prose-heading-weight: var(--type-weight, 0);
   }
 }

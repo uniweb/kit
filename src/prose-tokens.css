@@ -466,34 +466,37 @@
 
   /* ── Headings ── */
 
+  /* A heading's weight is its level's own, `--_prose-weight` (600 unless the level sets another), and
+     its bold words' a step above it. `--prose-heading-weight` is added to both; only looks.css binds
+     it, to `type-weight`. Their letter-spacing is the foundation's: none is set here. */
   .prose :where(h1, h2, h3, h4, h5, h6):not(:where(.not-prose, .not-prose *)) {
     color: var(--heading);
     text-wrap-style: balance;
+    --_prose-weight: 600;
+    font-weight: calc(var(--_prose-weight) + var(--prose-heading-weight, 0));
   }
   .prose :where(h1):not(:where(.not-prose, .not-prose *)) {
     font-size: var(--prose-h1, var(--_prose-h1));
-    font-weight: 800;
+    --_prose-weight: 800;
     line-height: var(--_prose-h1-leading);
     margin-top: 0;
     margin-bottom: var(--_prose-h1-after);
   }
   .prose :where(h2):not(:where(.not-prose, .not-prose *)) {
     font-size: var(--prose-h2, var(--_prose-h2));
-    font-weight: 700;
+    --_prose-weight: 700;
     line-height: var(--_prose-h2-leading);
     margin-top: var(--_prose-h2-before);
     margin-bottom: var(--_prose-h2-after);
   }
   .prose :where(h3):not(:where(.not-prose, .not-prose *)) {
     font-size: var(--prose-h3, var(--_prose-h3));
-    font-weight: 600;
     line-height: var(--_prose-h3-leading);
     margin-top: var(--_prose-h3-before);
     margin-bottom: var(--_prose-h3-after);
   }
   /* Typography left h5 and h6 to the reset, so they drew as body text. */
   .prose :where(h4, h5, h6):not(:where(.not-prose, .not-prose *)) {
-    font-weight: 600;
     line-height: var(--_prose-h4-leading);
     margin-top: var(--_prose-h4-before);
     margin-bottom: var(--_prose-h4-after);
@@ -501,16 +504,8 @@
   .prose :where(h4):not(:where(.not-prose, .not-prose *)) {
     font-size: var(--prose-h4, 1em);
   }
-  .prose :where(h1 strong):not(:where(.not-prose, .not-prose *)) {
-    font-weight: 900;
-    color: inherit;
-  }
-  .prose :where(h2 strong):not(:where(.not-prose, .not-prose *)) {
-    font-weight: 800;
-    color: inherit;
-  }
-  .prose :where(h3 strong, h4 strong, h5 strong, h6 strong):not(:where(.not-prose, .not-prose *)) {
-    font-weight: 700;
+  .prose :where(:is(h1, h2, h3, h4, h5, h6) strong):not(:where(.not-prose, .not-prose *)) {
+    font-weight: calc(var(--_prose-weight) + 100 + var(--prose-heading-weight, 0));
     color: inherit;
   }
   .prose :where(p[data-role="pretitle"] + :is(h1, h2, h3, h4, h5, h6)):not(:where(.not-prose, .not-prose *)) {

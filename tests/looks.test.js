@@ -3,8 +3,10 @@
  * foundation that chooses to import it. What it promises, held here:
  *   - at 1, or unset, every value it declares is Tailwind's own, so importing it changes nothing;
  *   - a size the foundation sets in its own `@theme` stays its own, before or after the import;
- *   - it reads only `shape`, `depth` and `type-lines`, and never heading sizes or spacing;
- *   - kit's prose follows `type-lines` only through `--prose-lines`, which only this file binds.
+ *   - it reads only `shape`, `depth`, `type-lines` and `type-weight`, and never heading sizes,
+ *     letter-spacing or spacing;
+ *   - kit's prose follows `type-lines` only through `--prose-lines`, and its headings' weights
+ *     `type-weight` only through `--prose-heading-weight`, which only this file binds.
  * The computed values, in Chromium and WebKit, were measured when it was written (2026-11-29): at
  * shape 2, depth 2 and type-lines 1.12 the corners double, `md:` variants included, shadows double in
  * size and darkness with their colours and opacities kept, and line heights grow by 12%.
@@ -77,7 +79,7 @@ describe('an import a foundation chooses', () => {
 describe("at 1, or unset, it is Tailwind's own", () => {
   it("gives every value it declares Tailwind's own value at 1", () => {
     const theirs = declared(tailwindTheme)
-    const scales = Object.keys(ours).filter((name) => name !== '--prose-lines')
+    const scales = Object.keys(ours).filter((name) => !['--prose-lines', '--prose-heading-weight'].includes(name))
     expect(scales.length).toBeGreaterThan(35)
     for (const name of scales) {
       expect(theirs, `${name} is one of Tailwind's own`).toHaveProperty(name)
@@ -97,9 +99,11 @@ describe("at 1, or unset, it is Tailwind's own", () => {
 })
 
 describe('what it leaves to the foundation', () => {
-  it('reads no variable but shape, depth and type-lines: never heading sizes or spacing', () => {
+  it('reads no variable but shape, depth, type-lines and type-weight: never heading sizes, letter-spacing or spacing', () => {
     const read = new Set([...code.matchAll(/var\((--[\w-]+)/g)].map(([, name]) => name))
-    expect([...read].sort()).toEqual(['--depth', '--shape', '--type-lines'])
+    expect([...read].sort()).toEqual(['--depth', '--shape', '--type-lines', '--type-weight'])
+    // A weight is added to, so it falls back to 0, where kit's own weights stay.
+    expect([...code.matchAll(/var\(--type-weight(,[^)]*)?\)/g)].map(([, fallback]) => fallback?.trim())).toEqual([', 0'])
   })
 
   it('declares no text size, and no line height of the large ones, which are headings as often as not', () => {
@@ -136,5 +140,27 @@ describe("kit's prose", () => {
     const alone = await build(['prose'], { prose: true, withLooks: false })
     expect(alone).not.toMatch(/--prose-lines:/)
     expect(alone).not.toMatch(/--type-lines/)
+  })
+
+  it("adds type-weight to its headings' weights through --prose-heading-weight, which only looks.css binds", async () => {
+    const withLooks = await build(['prose'], { prose: true })
+    expect(withLooks).toMatch(/--prose-heading-weight: var\(--type-weight, 0\);/)
+    // Each heading at its level's own weight plus the step, and its bold words a step above it: at
+    // 0 the weights are kit's own (h1 800, h2 700, the rest 600; bold words 100 more).
+    const rule = (selector) => withLooks.match(new RegExp(`\\.prose :where\\(${selector}\\):not\\(:where\\(\\.not-prose, \\.not-prose \\*\\)\\) \\{([^}]*)\\}`))?.[1] ?? ''
+    const headings = rule('h1, h2, h3, h4, h5, h6')
+    expect(headings).toMatch(/--_prose-weight: 600;/)
+    expect(headings).toMatch(/font-weight: calc\(var\(--_prose-weight\) \+ var\(--prose-heading-weight, 0\)\);/)
+    expect(rule('h1')).toMatch(/--_prose-weight: 800;/)
+    expect(rule('h2')).toMatch(/--_prose-weight: 700;/)
+    for (const level of ['h1', 'h2', 'h3', 'h4, h5, h6']) expect(rule(level), level).not.toMatch(/font-weight/)
+    expect(rule(':is\\(h1, h2, h3, h4, h5, h6\\) strong')).toMatch(/font-weight: calc\(var\(--_prose-weight\) \+ 100 \+ var\(--prose-heading-weight, 0\)\);/)
+    // Without it, nothing sets the step, whatever a site writes; and no rule sets a heading's
+    // letter-spacing, which stays the foundation's.
+    const alone = await build(['prose'], { prose: true, withLooks: false })
+    expect(alone).not.toMatch(/--prose-heading-weight:/)
+    expect(alone).not.toMatch(/--type-weight|--type-letters/)
+    expect(withLooks).not.toMatch(/--type-letters/)
+    expect(alone).not.toMatch(/:where\(h[1-6][^)]*\)[^{]*\{[^}]*letter-spacing/)
   })
 })
