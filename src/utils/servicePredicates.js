@@ -80,13 +80,9 @@ function activeWebsite() {
  * writes? The question to ask before drawing a sign-in affordance or any
  * control only a backend can answer.
  *
- * ⚠️ **`@uniweb/api` exports its OWN `isBackendEnabled`, it does not re-export
- * this one** — *this line claimed it did until 2026-09-15.* Theirs tests
- * `resolveBase(website) !== null` and takes an optional website; this one calls
- * `isServiceEnabled('backend')` on the active site. They agree — both bottom out
- * in `resolveService(website, 'backend')`, and the input that would split them is
- * unreachable — but they are two implementations, so a change to either is not a
- * change to both.
+ * `@uniweb/sdk` has no predicate of its own: this is the one a foundation asks
+ * before drawing what needs the engine. On a site with none, the SDK's reads
+ * answer `absent` and its actions refuse with `disabled`.
  *
  * ⛔ **It was `isApiEnabled`, asking for the service `api`, until 2026-10-07**,
  * when the site's own backend became the `backend` service: a service is named for
