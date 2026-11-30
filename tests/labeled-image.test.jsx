@@ -168,7 +168,7 @@ describe('the picture’s colors', () => {
     expect(Object.keys(style).filter((key) => key.startsWith('--'))).toEqual([])
   })
 
-  it('follow the place: the page dark unless a section pins its own theme, by the theme’s rules', async () => {
+  it('follow the place: the page dark unless the section is on a surface of its own, by the theme’s rules', async () => {
     const { readFileSync } = await import('node:fs')
     const { fileURLToPath } = await import('node:url')
     const { dirname, join } = await import('node:path')
@@ -177,12 +177,14 @@ describe('the picture’s colors', () => {
     const rules = [
       '.labeled-image__label {',
       ':where(.scheme-dark) .labeled-image__label {',
-      ':where(:root:not(.scheme-light)) .labeled-image__label {',
       ':where(.context-light, .context-medium) .labeled-image__label {',
-      ':where(.context-dark) .labeled-image__label {',
+      ':where(.context-dark, .scheme-dark .context-medium) .labeled-image__label {',
     ]
-    // Each is there, and in that order: a section's own theme after the page's.
+    // Each is there, and in that order: a section's own surface after the page's, and medium's
+    // dark version, under a dark scheme, after that.
     expect(rules.map(at).every((index, i, all) => index > -1 && (i === 0 || index > all[i - 1]))).toBe(true)
+    // A dark system isn't read: a light-only site's page carries no scheme class, so it would read as dark.
+    expect(css).not.toContain(':root:not(.scheme-light)) .labeled-image__label')
   })
 })
 
