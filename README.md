@@ -562,6 +562,18 @@ detectMediaType('https://youtube.com/...')  // 'youtube'
 
 - **Core**: Contains the Website, Page, and Block classes that must be singletons. The runtime provides these — foundations reference them via the external import.
 
+## Stylesheets
+
+A foundation imports kit's styles in its `styles.css`, after Tailwind. Each owns one concern:
+
+- `@uniweb/kit/theme-tokens.css`: the theme's tokens and palette as Tailwind utilities (`text-heading`, `bg-section`, `bg-primary-600`)
+- `@uniweb/kit/prose-tokens.css`: long-form text, in `Prose` and `Render`
+- `@uniweb/kit/math-tokens.css`: equations (opt-in)
+- `@uniweb/kit/callout-tokens.css`: concept blocks such as `md:warning` (opt-in)
+- `@uniweb/kit/looks.css`: Tailwind's corners, shadows and line heights, and kit's prose, follow the standard look variables a foundation declares (opt-in)
+
+The [kit reference](https://github.com/uniweb/docs/blob/main/reference/kit-reference.md#stylesheets) describes each.
+
 ## License
 
 Apache-2.0
