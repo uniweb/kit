@@ -48,6 +48,15 @@ const DEFAULT_THEME = 'github-dark'
 export const DEFAULT_THEME_COLORS = Object.freeze({ background: '#24292e', foreground: '#e1e4e8' })
 
 /**
+ * What kit changes in the default theme, under what a site declares. github-dark draws comments
+ * `#6a737d` on `#24292e`, 3.05:1, under the 4.5:1 WCAG AA asks of text; GitHub's newer dark grey,
+ * `#8b949e`, is 4.77:1. A site that sets `comment` keeps its own, and another base theme is as it is.
+ * ⛔ Until 2026-12-05 the default was github-dark untouched, and every code block's comments on a site
+ * that set nothing failed an accessibility check.
+ */
+export const DEFAULT_THEME_OVERRIDES = Object.freeze({ comment: '#8b949e' })
+
+/**
  * The block's classes, in both states. The chrome is kit's — padding, corners,
  * scrolling — and a foundation's `className` overrides it. The size and line
  * height read the prose step's variables (`prose-tokens.css` sets them on
@@ -250,13 +259,16 @@ async function loadShiki() {
  * @returns {{ light: Side, dark?: Side }} where Side is { base, overrides }
  */
 export function parseCodeConfig(code) {
+  // The default theme carries kit's legibility fixes beneath what the site declares.
+  const over = (base, overrides) => (base === DEFAULT_THEME ? { ...DEFAULT_THEME_OVERRIDES, ...overrides } : overrides)
   const side = (value) => {
-    if (typeof value === 'string') return { base: value, overrides: {} }
+    if (typeof value === 'string') return { base: value, overrides: over(value, {}) }
     const { theme, ...overrides } = value || {}
-    return { base: theme || DEFAULT_THEME, overrides }
+    const base = theme || DEFAULT_THEME
+    return { base, overrides: over(base, overrides) }
   }
 
-  if (!code) return { light: { base: DEFAULT_THEME, overrides: {} } }
+  if (!code) return { light: { base: DEFAULT_THEME, overrides: over(DEFAULT_THEME, {}) } }
   if (typeof code === 'string') return { light: side(code) }
 
   if (code.light || code.dark) {
@@ -303,14 +315,25 @@ async function registerSide(highlighter, side, name) {
   }
   if (Object.keys(side.overrides).length === 0) return side.base
 
-  if (!loadedDerived.has(name)) {
+  // Named for what it is made of, so two declarations never share a derived theme, as two sites a
+  // host renders in one process could.
+  const derived = derivedThemeName(name, side.base, side.overrides)
+  if (!loadedDerived.has(derived)) {
     await highlighter.loadTheme({
       ...buildCodeTheme(highlighter.getTheme(side.base), side.overrides),
-      name,
+      name: derived,
     })
-    loadedDerived.add(name)
+    loadedDerived.add(derived)
   }
-  return name
+  return derived
+}
+
+/** A derived theme's name: its side's, and a short hash of its base and its overrides. */
+export function derivedThemeName(name, base, overrides) {
+  const key = JSON.stringify([base, Object.keys(overrides).sort().map((k) => [k, overrides[k]])])
+  let hash = 0
+  for (let i = 0; i < key.length; i++) hash = (Math.imul(31, hash) + key.charCodeAt(i)) | 0
+  return `${name}-${(hash >>> 0).toString(36)}`
 }
 
 /**
