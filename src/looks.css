@@ -12,9 +12,15 @@
  * The declaration is what lets a site set one in theme.yml, and the editor and agents offer it; this
  * file only makes Tailwind's own sizes, and kit's prose, follow it.
  *
- * ⭐ IN `@theme default`, as Tailwind declares its own scales: a size the foundation sets in its own
- * `@theme` wins, before or after this import, and stays the foundation's at every step. To make one
- * of its own follow, a foundation multiplies it itself: `--radius-lg: calc(10px * var(--shape, 1))`.
+ * ⭐ IN `@theme default inline`. `default`, as Tailwind declares its own scales: a size the foundation
+ * sets in its own `@theme` wins, before or after this import, and stays the foundation's at every
+ * step. `inline`: each utility computes the look where it's used, so a look a section sets for itself
+ * (its theme's `vars`) reaches the utilities in it, as it reaches the foundation's own `calc()`. Read
+ * through a variable instead, a utility took the value the page's root computed, and kept the site's
+ * look there (measured 2026-12-05). What that moves: a variable of the foundation's own named after
+ * one of these scales (`radius-lg` in main.js `vars`) no longer reaches its utility, which follows
+ * the look. To make a size of its own follow, a foundation multiplies it itself, in `@theme inline`
+ * for a section's look to reach it too: `--radius-lg: calc(10px * var(--shape, 1))`.
  * (Redefining the scales in `@theme` replaced a foundation's own when they came first, and
  * redefining the utilities lost to Tailwind's own rule for some properties and missed variants.)
  * ⭐ Each variable falls back to 1, where every value is Tailwind's own, so importing this changes
@@ -28,10 +34,12 @@
  * adds the step to its headings' own.
  * ⚖️ The page's base line height is set on `html` in `@layer base`, after Tailwind's preflight. A
  * foundation that sets its own there writes it after this import, the one order in which this would
- * replace it; one set on `body`, or outside a layer, stays its own either way.
+ * replace it; one set on `body`, or outside a layer, stays its own either way. Set on the root, it
+ * takes the site's `type-lines`: text that inherits it keeps the site's in a section with its own.
  * Kit's prose follows `type-lines` through `--prose-lines`, and its headings' weights follow
  * `type-weight` through `--prose-heading-weight`, which only this file binds (prose-tokens.css),
- * since the theme writes a variable a site sets whether or not its foundation declared it. A site's
+ * since the theme writes a variable a site sets whether or not its foundation declared it. They are
+ * bound on `.prose` as well as the root, so a section's own look reaches its prose. A site's
  * own `--prose-leading` still wins. Its headings' letter-spacing is the foundation's, since kit's
  * prose sets none: a rule here would replace the foundation's own, so the foundation adds
  * `type-letters` to it.
@@ -39,7 +47,7 @@
  * utility's colour to each shadow here as it does to its own.
  */
 
-@theme default {
+@theme default inline {
   --radius-xs: calc(0.125rem * var(--shape, 1));
   --radius-sm: calc(0.25rem * var(--shape, 1));
   --radius-md: calc(0.375rem * var(--shape, 1));
@@ -109,7 +117,9 @@
     line-height: calc(1.5 * var(--type-lines, 1));
   }
 
-  :root {
+  /* On `.prose` too, so prose computes them where it sits, and a section's own look reaches it. */
+  :root,
+  .prose {
     --prose-lines: var(--type-lines, 1);
     --prose-heading-weight: var(--type-weight, 0);
   }

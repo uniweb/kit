@@ -6,10 +6,16 @@
  *   - it reads only `shape`, `depth`, `type-lines` and `type-weight`, and never heading sizes,
  *     letter-spacing or spacing;
  *   - kit's prose follows `type-lines` only through `--prose-lines`, and its headings' weights
- *     `type-weight` only through `--prose-heading-weight`, which only this file binds.
+ *     `type-weight` only through `--prose-heading-weight`, which only this file binds;
+ *   - each utility computes the look where it's used, and so does prose, so a look a section sets for
+ *     itself reaches them.
  * The computed values, in Chromium and WebKit, were measured when it was written (2026-11-29): at
  * shape 2, depth 2 and type-lines 1.12 the corners double, `md:` variants included, shadows double in
- * size and darkness with their colours and opacities kept, and line heights grow by 12%.
+ * size and darkness with their colours and opacities kept, and line heights grow by 12%. Measured
+ * again when the scales became `inline` (2026-12-05), against the file before: 44 utilities (every
+ * corner, shadow, drop and inset shadow, leading and body text size, with colours and opacities) and
+ * kit's prose compute the same for a site's look, set or not; in a section with a look of its own all
+ * 44 and the prose follow it, where 20 and no prose did before; plain text takes the site's either way.
  */
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -70,8 +76,11 @@ describe('an import a foundation chooses', () => {
     expect(pkg.exports['./looks.css']).toBe('./src/looks.css')
   })
 
-  it("declares Tailwind's scales as Tailwind does, in `@theme default`, never a plain `@theme`", () => {
-    expect(code).toMatch(/@theme default \{/)
+  it("declares Tailwind's scales in `@theme default inline`, never a plain `@theme`", () => {
+    // `default`, so a size the foundation sets in its own @theme wins; `inline`, so each utility
+    // computes the look where it's used rather than reading what the page's root computed.
+    expect(code).toMatch(/@theme default inline \{/)
+    expect(code).not.toMatch(/@theme default \{/)
     expect(code).not.toMatch(/@theme\s*\{/)
   })
 })
@@ -119,9 +128,22 @@ describe('what it leaves to the foundation', () => {
       const css = await build(['rounded-lg', 'leading-relaxed', 'rounded-xl'], { [place]: own })
       expect(css, place).toMatch(/--radius-lg: 10px;/)
       expect(css, place).toMatch(/--leading-relaxed: 1\.8;/)
+      expect(css, place).toMatch(/\.rounded-lg \{\s*border-radius: var\(--radius-lg\);/)
       // Its other steps still follow.
-      expect(css, place).toMatch(/--radius-xl: calc\(0\.75rem \* var\(--shape, 1\)\);/)
+      expect(css, place).toMatch(/\.rounded-xl \{\s*border-radius: calc\(0\.75rem \* var\(--shape, 1\)\);/)
     }
+  })
+
+  it('computes the look in each utility, so a look a section sets for itself reaches it', async () => {
+    const css = await build(['rounded-lg', 'md:rounded-lg', 'shadow-md', 'drop-shadow-md', 'leading-normal', 'text-sm'])
+    expect(css).toMatch(/\.rounded-lg \{\s*border-radius: calc\(0\.5rem \* var\(--shape, 1\)\);/)
+    expect(css).toMatch(/\.md\\:rounded-lg \{\s*border-radius: calc\(0\.5rem \* var\(--shape, 1\)\);/)
+    expect(css).toMatch(/\.shadow-md \{[^}]*calc\(4px \* var\(--depth, 1\)\)/)
+    expect(css).toMatch(/\.drop-shadow-md \{[^}]*calc\(3px \* var\(--depth, 1\)\)/)
+    expect(css).toMatch(/\.leading-normal \{[^}]*line-height: calc\(1\.5 \* var\(--type-lines, 1\)\);/)
+    expect(css).toMatch(/\.text-sm \{[^}]*line-height: var\(--tw-leading, calc\(1\.25 \/ 0\.875 \* var\(--type-lines, 1\)\)\);/)
+    // No utility reads a scale's variable, which the page's root computes.
+    expect(css).not.toMatch(/var\(--(radius|leading)-[\w-]+\)|var\(--text-sm--line-height\)/)
   })
 
   it('makes the bare rounded and shadow follow too, as Tailwind declares them', async () => {
@@ -132,6 +154,10 @@ describe('what it leaves to the foundation', () => {
 })
 
 describe("kit's prose", () => {
+  it('binds both on .prose as well as the root, so prose computes them where it sits', () => {
+    expect(code).toMatch(/:root,\s*\.prose \{\s*--prose-lines: var\(--type-lines, 1\);\s*--prose-heading-weight: var\(--type-weight, 0\);\s*\}/)
+  })
+
   it('follows type-lines through --prose-lines, which only looks.css binds', async () => {
     const withLooks = await build(['prose'], { prose: true })
     expect(withLooks).toMatch(/--prose-lines: var\(--type-lines, 1\);/)
