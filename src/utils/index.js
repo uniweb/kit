@@ -283,14 +283,87 @@ export function headingId(text) {
 }
 
 /**
- * The anchor of a heading in a parsed sequence: the id its author wrote, else one made from its text.
- * What `<Render>` stamps and what a contents list points at, so the two can't disagree.
+ * Anchors for headings in order, each its own: the id an author wrote as written, and one made from a
+ * heading's text numbered when an earlier heading has it — `example`, then `example-1`, `example-2` —
+ * and never an anchor another heading already holds. GitHub numbers a file's headings this way, so a
+ * link written for the file there lands on the same heading here.
+ *
+ * ⛔ Until 2026-12-05 every heading's anchor was made from its text alone, so a page with a heading
+ * repeated under each part (a changelog's Added, a reference's Example) gave them one anchor: a link
+ * to the second, and a contents entry for it, landed on the first.
+ *
+ * @param {Array<{ authored?: string|null, text: string }>} headings - in the order they stand
+ * @returns {string[]}
+ */
+export function numberAnchors(headings) {
+  const taken = new Set(headings.map((heading) => heading.authored).filter(Boolean))
+  const counts = new Map()
+  return headings.map(({ authored, text }) => {
+    if (authored) return authored
+    const base = headingId(text)
+    if (!base) return base
+    let n = counts.get(base) ?? 0
+    let anchor = n ? `${base}-${n}` : base
+    while (taken.has(anchor)) {
+      n += 1
+      anchor = `${base}-${n}`
+    }
+    counts.set(base, n)
+    taken.add(anchor)
+    return anchor
+  })
+}
+
+/** Each page's headings and their anchors, numbered once for the page (`pageAnchors`). */
+const anchorsByPage = new WeakMap()
+
+/**
+ * The anchors of a page's headings: every heading of its body sections, in order, but a label line
+ * (`#>`), which is drawn as a paragraph and has none. Kept with the page until one of its sections'
+ * content is not the content they were numbered from, as in an editor's preview.
+ */
+function pageAnchors(page) {
+  const blocks = page?.getBodyBlocks?.() || []
+  const sequences = blocks.map((block) => block?.parsedContent?.sequence)
+  const held = anchorsByPage.get(page)
+  if (held && held.sequences.length === sequences.length && held.sequences.every((s, i) => s === sequences[i])) return held.anchors
+
+  const elements = []
+  for (const sequence of sequences) {
+    for (const element of sequence || []) {
+      if (element?.type === 'heading' && element.attrs?.role !== 'pretitle') elements.push(element)
+    }
+  }
+  const numbered = numberAnchors(elements.map((element) => ({ authored: element.attrs?.id || element.id || null, text: element.text || '' })))
+  const anchors = new Map(elements.map((element, i) => [element, numbered[i]]))
+  anchorsByPage.set(page, { sequences, anchors })
+  return anchors
+}
+
+/**
+ * The anchor of a heading in a parsed sequence: the id its author wrote, else one made from its text
+ * and numbered on its page (`numberAnchors`). What `<Render>` stamps and what a contents list points at,
+ * so the two can't disagree; a foundation drawing a heading of its own gives it this one too.
+ *
+ * A heading of a section outside the page's body (a header's, an inset's) has the anchor its text gives.
  *
  * @param {Object} element - A `heading` element of `content.sequence`
+ * @param {Object} [block] - The section it belongs to, whose page numbers it
  * @returns {string}
  */
-export function headingAnchor(element) {
-  return element?.attrs?.id || element?.id || headingId(element?.text || '')
+export function headingAnchor(element, block) {
+  return anchorOnPage(element, block?.page)
+}
+
+/** `headingAnchor`, for a caller that holds the page rather than the section, as a contents list does. */
+export function anchorOnPage(element, page) {
+  const authored = element?.attrs?.id || element?.id
+  if (authored) return authored
+  if (page) {
+    const anchor = pageAnchors(page).get(element)
+    if (anchor !== undefined) return anchor
+  }
+  return headingId(element?.text || '')
 }
 
 // Service predicates — the one thing to call before rendering UI for a service.

@@ -35,7 +35,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { headingAnchor, headingId, stripTags } from '../utils/index.js'
+import { anchorOnPage, numberAnchors, stripTags } from '../utils/index.js'
 import { useWebsite } from './useWebsite.js'
 import { useActiveRoute } from './useActiveRoute.js'
 
@@ -107,7 +107,7 @@ export function headingsFromContent(page, levels = [2, 3]) {
       if (claimed.has(String(element.text ?? '').trim())) continue
 
       const text = headingText(element.text)
-      if (text) found.push({ id: headingAnchor(element), text, level })
+      if (text) found.push({ id: anchorOnPage(element, page), text, level })
     }
   }
 
@@ -125,17 +125,18 @@ function headingsFromDom(root, levels) {
   if (!scope) return []
 
   const selector = levels.map(level => `h${level}`).join(', ')
+  const found = [...scope.querySelectorAll(selector)]
+    .map(el => ({ el, text: el.textContent?.trim() || '' }))
+    .filter(({ text }) => text)
 
-  return [...scope.querySelectorAll(selector)]
-    .map(el => {
-      const text = el.textContent?.trim() || ''
-      if (!text) return null
-      // Adopt the id that is there; stamp the shared one when it is missing, so
-      // scrollTo has something to find either way.
-      if (!el.id) el.id = headingId(text)
-      return { id: el.id, text, level: Number(el.tagName[1]) }
-    })
-    .filter(Boolean)
+  // Adopt the id that is there; stamp the shared one when it is missing, numbered as the page numbers
+  // its own (`numberAnchors`), so scrollTo has something to find either way, and a repeated heading
+  // its own place.
+  const anchors = numberAnchors(found.map(({ el, text }) => ({ authored: el.id || null, text })))
+  return found.map(({ el, text }, i) => {
+    if (!el.id) el.id = anchors[i]
+    return { id: el.id, text, level: Number(el.tagName[1]) }
+  })
 }
 
 /**

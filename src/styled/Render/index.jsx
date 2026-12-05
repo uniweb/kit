@@ -422,7 +422,7 @@ export function SequenceElement({ element, block, components }) {
       // `headingId()` runs stripTags() first, so a marker in the text does not
       // change the anchor — an icon in a heading keeps the id the TOC links to.
       return (
-        <Tag id={headingAnchor(element)}>
+        <Tag id={headingAnchor(element, block)}>
           {hasInlineMarkers(element.text) ? (
             renderParagraphWithInsets(element.text, block, element)
           ) : (

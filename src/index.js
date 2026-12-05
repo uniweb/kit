@@ -125,6 +125,8 @@ export {
   // Heading anchors — one generator, shared by the renderers that stamp them
   // and by anything that links to one (see useHeadings).
   headingId,
+  headingAnchor,
+  numberAnchors,
   nodeText,
   // Href resolution (for foundations rendering their own links or prose HTML)
   applyBasePath,
