@@ -22,7 +22,11 @@ import {
   knownCodeColors,
   toHighlighted,
   SITE_CODE_THEME,
+  lineRanges,
+  HIGHLIGHTED_LINE_CLASS,
+  MARKED_CODE_CLASS,
 } from '../src/styled/Section/renderers/Code.jsx'
+import { SequenceElement } from '../src/styled/Render/index.jsx'
 
 const SOURCE = 'function sum(values) {\n  let total = 0 // running\n  return total\n}'
 
@@ -185,5 +189,77 @@ describe('the size reads the prose step', () => {
     const read = [...CODE_BLOCK_CLASS.matchAll(/var\((--_prose-[a-z-]+)/g)].map((m) => m[1])
     expect(read).toEqual(['--_prose-small', '--_prose-pre-leading'])
     for (const name of read) expect(container).toContain(`${name}:`)
+  })
+})
+
+describe('lines to highlight', () => {
+  const marked = (html) => [...html.matchAll(/<span class="line([^"]*)"( data-highlighted="")?>/g)].map((m) => Boolean(m[2]))
+
+  it('lineRanges reads single lines and ranges, a backwards range forwards, and passes over the rest', () => {
+    const test = lineRanges('2,4-6, 9-8, x, 0')
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter(test)).toEqual([2, 4, 5, 6, 8, 9])
+    expect(lineRanges('')).toBeNull()
+    expect(lineRanges(undefined)).toBeNull()
+    expect(lineRanges('the loop')).toBeNull()
+  })
+
+  it('are marked from the first paint, a `.line` per line, and the text is the code', () => {
+    const before = draw({ colors: knownCodeColors(undefined), highlightLines: '2,4' })
+    expect(marked(before)).toEqual([false, true, false, true])
+    expect(textOf(before)).toBe(SOURCE)
+    expect(before).toContain(`class="line ${HIGHLIGHTED_LINE_CLASS}" data-highlighted=""`)
+    expect(openTag(before, 'code')).toContain(MARKED_CODE_CLASS)
+  })
+
+  it('the highlighter changes their colours and nothing else', async () => {
+    const highlighter = await freshHighlighter()
+    const props = { colors: knownCodeColors(undefined), highlightLines: '2,4' }
+    const before = draw(props)
+    const after = draw({
+      ...props,
+      highlighted: toHighlighted(highlighter.codeToTokens(SOURCE, { lang: 'javascript', theme: 'github-dark' }), false),
+    })
+    expect(openTag(after, 'pre')).toBe(openTag(before, 'pre'))
+    expect(openTag(after, 'code')).toBe(openTag(before, 'code'))
+    expect(marked(after)).toEqual(marked(before))
+    expect(textOf(after)).toBe(SOURCE)
+  })
+
+  it('CONTROL — a block with none is drawn as before: its text, no line spans until the highlighter', () => {
+    const before = draw({ colors: knownCodeColors(undefined) })
+    expect(before).not.toContain('class="line')
+    expect(openTag(before, 'code')).not.toContain(MARKED_CODE_CLASS)
+    expect(textOf(before)).toBe(SOURCE)
+  })
+
+  it('a block drawn as plain text, loading no highlighter, still marks them', () => {
+    const html = renderToStaticMarkup(<Code content={SOURCE} language="javascript" highlight={false} highlightLines="1" />)
+    expect(marked(html)).toEqual([true, false, false, false])
+  })
+})
+
+describe('<Render> draws a code block with what its fence gave', () => {
+  const element = (attrs) => ({ type: 'codeBlock', text: SOURCE, attrs: { language: 'js', ...attrs } })
+  const drawn = (attrs) => renderToStaticMarkup(<SequenceElement element={element(attrs)} />)
+
+  it('its title above it, a figure and its caption, and its lines marked', () => {
+    const html = drawn({ title: 'src/sum.js', highlight: '2' })
+    expect(html.startsWith('<figure data-kind="code"><figcaption>src/sum.js</figcaption><pre')).toBe(true)
+    expect(html).toContain('data-highlighted=""')
+  })
+
+  it('the file it is from, when it has no title', () => {
+    expect(drawn({ filename: 'sum.js' })).toContain('<figcaption>sum.js</figcaption>')
+    expect(drawn({ filename: 'sum.js', title: 'Sum' })).toContain('<figcaption>Sum</figcaption>')
+  })
+
+  it('a title is the author’s words, as text', () => {
+    expect(drawn({ title: '<b>x</b>' })).toContain('<figcaption>&lt;b&gt;x&lt;/b&gt;</figcaption>')
+  })
+
+  it('CONTROL — without either, the block alone, as before', () => {
+    const html = drawn({ tag: null, filename: null, title: null, highlight: null })
+    expect(html.startsWith('<pre')).toBe(true)
+    expect(html).not.toContain('figure')
   })
 })

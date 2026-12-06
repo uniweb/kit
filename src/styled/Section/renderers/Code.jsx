@@ -436,10 +436,53 @@ async function highlightTokens(code, language, highlighter, codeTheme) {
 }
 
 /**
+ * The lines a list such as `2,4-6` names, counted from 1, as a test a line's
+ * number passes — or null when it names none. A range written backwards counts
+ * as written forwards, and a part that is neither a number nor a range is passed
+ * over, so an author's slip marks fewer lines rather than breaking the block.
+ *
+ * @param {string} [list] - a code block's `highlight`, as its fence gave it
+ * @returns {((line: number) => boolean)|null}
+ */
+export function lineRanges(list) {
+  const ranges = []
+  for (const part of String(list ?? '').split(',')) {
+    const match = /^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$/.exec(part)
+    if (!match) continue
+    const from = Number(match[1])
+    const to = match[2] === undefined ? from : Number(match[2])
+    ranges.push([Math.min(from, to), Math.max(from, to)])
+  }
+  return ranges.length ? (line) => ranges.some(([from, to]) => line >= from && line <= to) : null
+}
+
+/**
+ * A highlighted line, in both states: a box as wide as the <code> (below), reaching
+ * into kit's padding (`p-4`) on each side, on a ground mixed from the code's own text
+ * colour, so it reads on a dark theme and on a light one. A site sets the ground
+ * with `--code-highlight`; a foundation restyles `[data-highlighted]` for anything
+ * more, and for a block it pads otherwise. Its height is a line's, and it sits at
+ * the top of the line, so a blank highlighted line is as tall as the rest.
+ */
+export const HIGHLIGHTED_LINE_CLASS =
+  'inline-block min-h-[1lh] min-w-[calc(100%+2rem)] -mx-4 px-4 align-top bg-[var(--code-highlight,color-mix(in_oklch,currentColor_14%,transparent))]'
+
+/**
+ * The <code> of a block with lines to highlight, in both states: as wide as its
+ * longest line, or as the block when that is wider, so a highlighted line's box,
+ * whose width is the <code>'s, reaches the end of a block that scrolls sideways.
+ */
+export const MARKED_CODE_CLASS = 'block w-max min-w-full'
+
+/**
  * The block, in either state: one <pre> and its <code>, the same element, classes
  * and box before and after the highlighter paints. Before, the code is its text;
  * after, the same text as Shiki's tokens — a `.line` span per line, joined by the
  * line breaks the text has — so the block's size cannot change.
+ *
+ * A block with lines to highlight is drawn a `.line` span per line in both
+ * states, the highlighted ones marked `data-highlighted`, so they show from the
+ * first paint and the highlighter's arrival changes only their colours.
  *
  * @param {Object} props
  * @param {string} props.content - the code
@@ -447,14 +490,24 @@ async function highlightTokens(code, language, highlighter, codeTheme) {
  *   class only when it is a grammar's name, so a fence's language adds no other class
  * @param {{ background: string, foreground: string }|null} [props.colors] - what to paint before the theme loads
  * @param {{ tokens: Array<Array<Object>>, style: Object, pair: boolean }|null} [props.highlighted]
+ * @param {string} [props.highlightLines] - the lines to highlight, `2,4-6`
  * @param {string} [props.className]
  */
-export function CodeBlock({ content, lang, colors, highlighted, className, ...props }) {
+export function CodeBlock({ content, lang, colors, highlighted, highlightLines, className, ...props }) {
   const style = highlighted
     ? highlighted.style
     : colors
       ? { backgroundColor: colors.background, color: colors.foreground }
       : undefined
+
+  const marked = lineRanges(highlightLines)
+  const lines = highlighted
+    ? highlighted.tokens.map((line) =>
+        line.map((token, j) => (
+          <span key={j} style={tokenStyle(token)}>{token.content}</span>
+        ))
+      )
+    : marked && String(content).split('\n')
 
   return (
     <pre
@@ -463,16 +516,18 @@ export function CodeBlock({ content, lang, colors, highlighted, className, ...pr
       tabIndex={0}
       {...props}
     >
-      <code className={cn(isCorpusName(lang) && `language-${lang}`, CODE_FACE_CLASS)}>
-        {highlighted
-          ? highlighted.tokens.map((line, i) => (
+      <code className={cn(isCorpusName(lang) && `language-${lang}`, CODE_FACE_CLASS, marked && MARKED_CODE_CLASS)}>
+        {lines
+          ? lines.map((line, i) => (
               <React.Fragment key={i}>
                 {i > 0 && '\n'}
-                <span className="line">
-                  {line.map((token, j) => (
-                    <span key={j} style={tokenStyle(token)}>{token.content}</span>
-                  ))}
-                </span>
+                {marked?.(i + 1) ? (
+                  <span className={cn('line', HIGHLIGHTED_LINE_CLASS)} data-highlighted="">
+                    {line}
+                  </span>
+                ) : (
+                  <span className="line">{line}</span>
+                )}
               </React.Fragment>
             ))
           : content}
@@ -490,6 +545,8 @@ export function CodeBlock({ content, lang, colors, highlighted, className, ...pr
  * @param {string} [props.className] - Additional CSS classes, on the <pre>
  * @param {boolean} [props.highlight=true] - Set it false to draw the code as plain text, loading
  *   no highlighter: for a block that stands only until something replaces it
+ * @param {string} [props.highlightLines] - The lines to highlight, counted from 1: `2,4-6`, as a
+ *   code block's `highlight` holds them. Each is marked `data-highlighted`, from the first paint
  */
 export function Code({ content = '', language = 'plaintext', className, highlight: highlighting = true, ...props }) {
   const [highlighted, setHighlighted] = useState(null)

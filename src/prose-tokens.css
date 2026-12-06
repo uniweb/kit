@@ -774,6 +774,13 @@
     line-height: var(--_prose-caption-leading);
     margin-top: var(--_prose-caption-gap);
   }
+  /* A caption before what it captions has its space below it: a code block's
+     title (<Render>: its fence's `title`, else `filename`), in a figure that
+     takes a figure's place in the flow. */
+  .prose :where(figcaption:first-child):not(:where(.not-prose, .not-prose *)) {
+    margin-top: 0;
+    margin-bottom: var(--_prose-caption-gap);
+  }
   /* An image's credit, after its caption. */
   .prose :where(figcaption [data-role="author"]):not(:where(.not-prose, .not-prose *)) {
     font-style: italic;

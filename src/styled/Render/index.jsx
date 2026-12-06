@@ -495,8 +495,20 @@ export function SequenceElement({ element, block, components }) {
     case 'icon':
       return <Icon {...element.attrs} />
 
-    case 'codeBlock':
-      return <Code content={element.text || ''} language={element.attrs?.language || ''} />
+    case 'codeBlock': {
+      // The lines its fence marks, and above it the title its author gave, else the file it is from,
+      // in their words: a figure, the way a listing and its caption are one.
+      const attrs = element.attrs || {}
+      const code = <Code content={element.text || ''} language={attrs.language || ''} highlightLines={attrs.highlight || undefined} />
+      const title = attrs.title || attrs.filename
+      if (!title) return code
+      return (
+        <figure data-kind="code">
+          <figcaption>{title}</figcaption>
+          {code}
+        </figure>
+      )
+    }
 
     case 'math': {
       // MathML is pre-compiled at parse time; the browser renders it natively,

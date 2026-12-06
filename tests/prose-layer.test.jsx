@@ -190,6 +190,10 @@ describe('where the cascade decides, it decides as Typography did', () => {
     expect(index('figure)')).toBeLessThan(index('.prose > :first-child'))
   })
 
+  it('a caption before what it captions has its space below — its rule after the caption’s own', () => {
+    expect(index('figcaption:first-child)')).toBeGreaterThan(index('figcaption)'))
+  })
+
   it('a picture or a video inside a figure holds no space of its own', () => {
     expect(index('figure img, figure picture, figure video)')).toBeGreaterThan(index('img, picture, video)'))
   })
