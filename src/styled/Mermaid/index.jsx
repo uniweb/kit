@@ -18,11 +18,14 @@
  * host's prerender can run it. The prerendered page and the browser's first render
  * therefore hold the source, as a code block, and the two agree; that is also what
  * a reader without JavaScript and a crawler read, and it is readable. When the
- * block comes within 400px of the view the engine loads, once for the page, and
- * the picture replaces the code when it is ready. The page does move at that
- * moment, by the difference in height (a layout shift of 0.04 for a diagram near
- * the top of a `docs` page, measured), mostly out of sight, since the margin lets
- * a block further down be drawn before it is reached.
+ * block comes within 400px of the view, what draws it loads (`./draw.js`: the
+ * colours and the frame) and then the engine, each once for the visit, and the
+ * picture replaces the code when it is ready. Until then this module and the
+ * engine's address are all a page carries of it: a page with no diagram loads
+ * neither. The page does move at that moment, by the difference in height (a
+ * layout shift of 0.04 for a diagram near the top of a `docs` page, measured),
+ * mostly out of sight, since the margin lets a block further down be drawn before
+ * it is reached.
  *
  * A diagram the engine can't draw stays code, with a note in the console, which
  * also covers a syntax error mid-edit and a CDN that can't be reached.
@@ -47,98 +50,21 @@ import React, { useEffect, useState } from 'react'
 import { useInView } from '../../hooks/useInView.js'
 import { Code } from '../Section/renderers/Code.jsx'
 import { Enlargeable } from '../Enlargeable/index.jsx'
-import { drawDiagram } from './sandbox.js'
+import { mermaidUrl } from './engine.js'
 
-let probe = null
-
-/**
- * A CSS colour as hex, flattened over `ground` — any colour a token may hold,
- * `oklch()` and `color-mix()` included. A canvas answers in sRGB bytes, and a value
- * it can't read leaves the fill it started with, which is how that is noticed.
- *
- * @param {string} value
- * @param {string} ground - hex, what a translucent value sits on
- * @param {string} [fallback] - hex, for a value that isn't a colour
- * @returns {string}
- */
-function toHex(value, ground, fallback = ground) {
-  if (!value) return fallback
-  probe ||= document.createElement('canvas').getContext('2d', { willReadFrequently: true })
-  const reads = (start) => {
-    probe.fillStyle = start
-    probe.fillStyle = value
-    return probe.fillStyle !== start
-  }
-  // Two starts, since a value can be the colour either one started with.
-  if (!reads('#000000') && !reads('#ffffff')) return fallback
-  const fill = probe.fillStyle
-  probe.fillStyle = ground
-  probe.fillRect(0, 0, 1, 1)
-  probe.fillStyle = fill
-  probe.fillRect(0, 0, 1, 1)
-  const [r, g, b] = probe.getImageData(0, 0, 1, 1).data
-  return `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`
-}
-
-/** Is this hex colour closer to black? Mermaid derives its shades by whether the ground is dark. */
-function isDark(hex) {
-  const n = parseInt(hex.slice(1), 16)
-  return 0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255) < 128
-}
+/** What draws a diagram (`./draw.js`), once it has loaded, and the promise of it until then. */
+let drawing = null
+let loading = null
 
 /**
- * Mermaid's `themeVariables`, from the tokens where the diagram sits. Only the ones
- * its `base` theme derives the rest from, plus the few it derives badly on a
- * neutral ground. No colour of kit's own: a page with no tokens takes its text colour
- * and a white ground.
+ * The module that draws a diagram, loaded the first time one comes near the view and kept for the
+ * visit. A dynamic import, so a foundation's build gives it a file of its own.
  *
- * @param {Element} element
- * @returns {Object}
+ * @returns {Promise<typeof import('./draw.js')>}
  */
-export function themeAt(element) {
-  const css = getComputedStyle(element)
-  const token = (name) => css.getPropertyValue(name).trim()
-
-  const section = toHex(token('--section') || css.backgroundColor, '#ffffff')
-  const body = toHex(token('--body') || css.color, section, '#000000')
-  const heading = toHex(token('--heading'), section, body)
-  const subtle = toHex(token('--subtle'), section, body)
-  const border = toHex(token('--border'), section, subtle)
-  const card = toHex(token('--card'), section, section)
-  const darkMode = isDark(section)
-
-  const theme = {
-    darkMode,
-    background: section,
-    // Nodes are cards on the section, and the base theme derives its other shapes from them.
-    primaryColor: card,
-    primaryTextColor: body,
-    primaryBorderColor: border,
-    // Subgraphs and labels stay on the section.
-    secondaryColor: section,
-    secondaryBorderColor: border,
-    secondaryTextColor: body,
-    tertiaryColor: section,
-    tertiaryBorderColor: border,
-    tertiaryTextColor: body,
-    lineColor: subtle,
-    textColor: body,
-    titleColor: heading,
-    edgeLabelBackground: section,
-    noteBkgColor: card,
-    noteTextColor: body,
-    noteBorderColor: border,
-  }
-
-  // A chart's slices have to differ, which no shape above does, and carry the section's text:
-  // the site's palette, in the steps that text reads on, neighbours apart.
-  const steps = darkMode ? [800, 600, 700, 500, 900] : [200, 400, 300, 500, 100]
-  const slices = ['primary', 'secondary'].flatMap((family) => steps.map((step) => token(`--${family}-${step}`)))
-  slices.forEach((value, i) => {
-    if (value) theme[`pie${i + 1}`] = toHex(value, section)
-  })
-
-  return theme
+function loadDrawing() {
+  loading ||= import('./draw.js').then((module) => (drawing = module))
+  return loading
 }
 
 /** What each source last looked like, so coming back to a page doesn't redraw its code first. */
@@ -180,11 +106,26 @@ export function Mermaid({ source = '', alt, className, enlarge = true, ...props 
   useEffect(() => {
     if (!inView || !element || !source.trim()) return
     let live = true
-    drawDiagram(source, themeAt(element), element.clientWidth).then((drawn) => {
-      if (!live) return
-      if (drawn) lastPicture.set(source, drawn)
-      setPicture(drawn ? { source, ...drawn } : null)
-    })
+    const draw = ({ drawDiagram, themeAt }) =>
+      live ? drawDiagram(source, themeAt(element), element.clientWidth, mermaidUrl()) : null
+    // Once what draws has loaded, a diagram is asked for at once; the first waits for it to load.
+    let asked
+    try {
+      asked = drawing ? Promise.resolve(draw(drawing)) : loadDrawing().then(draw)
+    } catch (error) {
+      asked = Promise.reject(error)
+    }
+    asked
+      .catch((error) => {
+        // What draws it didn't load (the network, mid-visit): the block stays code, as for an engine that can't.
+        console.warn('[Mermaid] Kept as code:', error?.message || error)
+        return null
+      })
+      .then((drawn) => {
+        if (!live) return
+        if (drawn) lastPicture.set(source, drawn)
+        setPicture(drawn ? { source, ...drawn } : null)
+      })
     return () => {
       live = false
     }

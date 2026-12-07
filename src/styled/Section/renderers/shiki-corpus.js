@@ -95,7 +95,7 @@ export const DEFAULT_SHIKI_BASE = 'https://cdn.jsdelivr.net/npm'
  * rendered, and one module instance can outlive one site in a dev server.
  *
  * It is where kit reads an npm package it doesn't bundle, so `<Mermaid>`'s
- * engine comes from the same base (`../../Mermaid/sandbox.js`).
+ * engine comes from the same base (`../../Mermaid/engine.js`).
  */
 export function corpusBase() {
   try {

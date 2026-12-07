@@ -9,6 +9,9 @@
  */
 
 import React from 'react'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
 
@@ -19,14 +22,16 @@ vi.mock('../src/styled/Mermaid/sandbox.js', async (importOriginal) => {
   return {
     ...actual,
     realDrawDiagram: actual.drawDiagram,
-    drawDiagram: (source, theme, width) => {
-      draws.calls.push({ source, theme, width })
+    drawDiagram: (source, theme, width, engine) => {
+      draws.calls.push({ source, theme, width, engine })
       return Promise.resolve(draws.next ? draws.next(source) : null)
     },
   }
 })
 
-import { Mermaid, themeAt } from '../src/styled/Mermaid/index.jsx'
+import { Mermaid } from '../src/styled/Mermaid/index.jsx'
+import { themeAt } from '../src/styled/Mermaid/draw.js'
+import { MERMAID_VERSION, mermaidUrl } from '../src/styled/Mermaid/engine.js'
 import * as sandbox from '../src/styled/Mermaid/sandbox.js'
 import { Code } from '../src/styled/Section/renderers/Code.jsx'
 import { Render } from '../src/styled/Render/index.jsx'
@@ -165,6 +170,37 @@ describe('the page holds the source until the picture arrives', () => {
   })
 })
 
+describe('a page with no diagram carries only the frame', () => {
+  // ⛔ Until 2026-12-07 the colours, the sandbox and the enlarge were imported with the component, so
+  // a foundation that offered diagrams put them on every page, diagram or not.
+  const imports = (file) =>
+    [...readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../src/styled/Mermaid', file), 'utf8')
+      .matchAll(/^(?:import|export)\b[^'"\n]*\bfrom\s*['"]([^'"]+)['"]|^import\s*['"]([^'"]+)['"]/gm)]
+      .map((m) => m[1] || m[2])
+
+  it('what draws a diagram is loaded by a dynamic import, never imported with the component', () => {
+    expect(imports('index.jsx')).not.toContain('./draw.js')
+    expect(imports('index.jsx')).not.toContain('./sandbox.js')
+    const component = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../src/styled/Mermaid/index.jsx'), 'utf8')
+    expect(component).toContain("import('./draw.js')")
+  })
+
+  // ⛔ A module it shared with the page's other code would move the foundation's code out of its entry,
+  // into a second file the entry imports: two fetches, one after the other, on every page.
+  it('⛔ and it imports nothing a page’s other code has: only the sandbox, which imports nothing', () => {
+    expect(imports('draw.js')).toEqual(['./sandbox.js'])
+    expect(imports('sandbox.js')).toEqual([])
+  })
+
+  it('the component hands the frame the engine’s address, read as the page renders', async () => {
+    draws.next = () => PICTURE
+    const { container } = render(<Mermaid source={SOURCE} />)
+    scrollIntoView()
+    await waitFor(() => expect(container.querySelector('img')).not.toBeNull())
+    expect(draws.calls.at(-1).engine).toBe(mermaidUrl())
+  })
+})
+
 describe('what the picture says, for someone who cannot see it', () => {
   async function drawnAlt(props, label) {
     draws.next = () => ({ ...PICTURE, label })
@@ -240,12 +276,12 @@ describe('colours come from where the diagram sits', () => {
 
 describe('the frame has no way to the page', () => {
   it('⛔ it may run scripts and nothing else', () => {
-    sandbox.realDrawDiagram(SOURCE, {})
+    sandbox.realDrawDiagram(SOURCE, {}, 0, mermaidUrl())
     const frame = document.querySelector('iframe')
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts')
     expect(frame.getAttribute('aria-hidden')).toBe('true')
     expect(frame.tabIndex).toBe(-1)
-    expect(frame.srcdoc).toContain(sandbox.mermaidUrl())
+    expect(frame.srcdoc).toContain(mermaidUrl())
     // It measures what it draws, so it has a layout, and it takes no room in the page's.
     expect(frame.style.position).toBe('fixed')
     expect(frame.style.display).not.toBe('none')
@@ -258,7 +294,7 @@ describe('the frame has no way to the page', () => {
   })
 
   it('the page is told only strings and numbers, and strict stays on in the frame', () => {
-    const html = sandbox.frameDocument(sandbox.mermaidUrl())
+    const html = sandbox.frameDocument(mermaidUrl())
     expect(html).toContain("securityLevel: 'strict'")
     expect(html).not.toContain('allow-same-origin')
   })
@@ -270,17 +306,13 @@ describe('where the engine comes from', () => {
   })
 
   it('one exact version: a new release reaches no page until it is chosen', () => {
-    expect(sandbox.MERMAID_VERSION).toMatch(/^\d+\.\d+\.\d+$/)
-    expect(sandbox.mermaidUrl()).toBe(
-      `https://cdn.jsdelivr.net/npm/mermaid@${sandbox.MERMAID_VERSION}/dist/mermaid.esm.min.mjs`
-    )
+    expect(MERMAID_VERSION).toMatch(/^\d+\.\d+\.\d+$/)
+    expect(mermaidUrl()).toBe(`https://cdn.jsdelivr.net/npm/mermaid@${MERMAID_VERSION}/dist/mermaid.esm.min.mjs`)
   })
 
   it('the base a host names for the corpus', () => {
     globalThis.uniweb = { activeWebsite: { config: { syntax: { cdnUrl: 'https://mirror.test/npm/' } } } }
-    expect(sandbox.mermaidUrl()).toBe(
-      `https://mirror.test/npm/mermaid@${sandbox.MERMAID_VERSION}/dist/mermaid.esm.min.mjs`
-    )
+    expect(mermaidUrl()).toBe(`https://mirror.test/npm/mermaid@${MERMAID_VERSION}/dist/mermaid.esm.min.mjs`)
   })
 })
 

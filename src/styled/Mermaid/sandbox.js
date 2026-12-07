@@ -28,25 +28,12 @@
  * Mermaid took a built `docs` foundation from 11 files and 0.49 MB to 72 files and
  * 5.42 MB for every release, on sites whose pages may never draw a diagram, and it
  * adds 122 MB to an install. As a URL it costs a foundation nothing, and only a page
- * with a diagram in view fetches it. The base is the corpus's, so a host that
- * mirrors npm packages for code highlighting mirrors this one beside them.
+ * with a diagram in view fetches it. The address is `./engine.js`'s, which the
+ * component hands to `drawDiagram`: this file imports nothing, so it loads with
+ * `./draw.js` as a file of its own, which a page with no diagram never asks for.
  *
  * @module @uniweb/kit/styled/Mermaid/sandbox
  */
-
-import { corpusBase } from '../Section/renderers/shiki-corpus.js'
-
-/**
- * The Mermaid release kit draws with. An exact version, so a page draws what was
- * tested and a compromised new release reaches nobody. Moving it is a decision: try
- * a candidate on real diagrams in real browsers first, since no unit test can draw.
- */
-export const MERMAID_VERSION = '12.2.0'
-
-/** The engine's address on the corpus. */
-export function mermaidUrl() {
-  return `${corpusBase()}/mermaid@${MERMAID_VERSION}/dist/mermaid.esm.min.mjs`
-}
 
 /**
  * The frame's whole document: it imports the engine and answers one message at a
@@ -114,8 +101,12 @@ let opened = null
 let serial = 0
 const waiting = new Map()
 
-/** The one frame a page's diagrams share, outside anything React draws. */
-function openFrame() {
+/**
+ * The one frame a page's diagrams share, outside anything React draws.
+ *
+ * @param {string} engine - the engine's address (`./engine.js`), taken when the frame opens
+ */
+function openFrame(engine) {
   opened ||= new Promise((ready) => {
     frame = document.createElement('iframe')
     frame.setAttribute('sandbox', 'allow-scripts')
@@ -123,7 +114,7 @@ function openFrame() {
     frame.tabIndex = -1
     // In a layout, since the engine measures what it draws, and out of the way.
     frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:1200px;height:900px;border:0;visibility:hidden'
-    frame.srcdoc = frameDocument(mermaidUrl())
+    frame.srcdoc = frameDocument(engine)
     addEventListener('message', (event) => {
       if (event.source !== frame.contentWindow) return
       const answer = event.data || {}
@@ -160,14 +151,15 @@ const drawings = new Map()
  *
  * @param {string} source - the diagram's text
  * @param {Object} theme - Mermaid `themeVariables`
- * @param {number} [width] - the box it will sit in, for the kinds that fill their width
+ * @param {number} width - the box it will sit in, for the kinds that fill their width
+ * @param {string} engine - the engine's address (`./engine.js`'s `mermaidUrl()`)
  * @returns {Promise<{ src: string, width: number, height: number, label: string }|null>}
  */
-export function drawDiagram(source, theme, width = 0) {
+export function drawDiagram(source, theme, width, engine) {
   const key = JSON.stringify([source, theme, width])
   let drawing = drawings.get(key)
   if (!drawing) {
-    drawing = openFrame()
+    drawing = openFrame(engine)
       .then(() => new Promise((answer) => {
         const id = ++serial
         waiting.set(id, answer)
