@@ -6,7 +6,7 @@
  *   @import "@uniweb/kit/math-tokens.css";
  *
  * That single import is the whole contract: it pulls Temml's own stylesheet AND
- * the two corrections below. `prose-tokens.css` does NOT pull it in — a
+ * the corrections below. `prose-tokens.css` does NOT pull it in — a
  * foundation that renders equations imports both, and prose-tokens' own header
  * says so. (A cross-package test fails if any kit stylesheet imports a
  * sibling.) Rendering math and setting up prose typography
@@ -55,7 +55,7 @@
  * foundation's `node_modules`. Only this stylesheet and the font reach a bundle;
  * kit never imports Temml's JS.
  *
- * ── Why only two rules below ──
+ * ── Why so few rules below ──
  *
  * This file used to carry eight, and six of them were Temml's own restated —
  * lifted individually, without the sheet that scopes them, which is what caused
@@ -114,4 +114,26 @@
 math.tml-display:has(.tml-eqn) {
   display: block !important;
   width: 100%;
+}
+
+/* ─── Correction 3: a formula wider than its column scrolls in its own box ──
+   A display formula doesn't wrap, so one wider than its column, such as a sum
+   of weighted terms on a phone, pushed the whole page sideways. A table scrolls
+   inside its own box for the same reason (Render's table case), and display
+   maths now does too: `.math-display` is the box Render draws around it.
+
+   The room above and below is what makes the box safe. A box that scrolls one
+   way clips the other (CSS turns the other axis's `visible` into `auto`), and a
+   formula's ink reaches past its own box: the top of a radical, the limits of a
+   contour integral. Measured 2026-12-08 on eleven formulas in a 260px column,
+   in Chromium and WebKit: with half an em above and below, each of the ten that
+   fit drew as it did with no box, pixel for pixel, and the one wider than the
+   column scrolled. With no room, two of the ten lost their tops. The negative
+   margin gives the room back to the flow, so the space between a formula and
+   the paragraphs around it stays what it was. */
+.math-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.5em;
+  margin-block: -0.5em;
 }
