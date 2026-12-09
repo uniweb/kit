@@ -140,10 +140,13 @@ describe('inline icon markers', () => {
  * An icon's size must be a VALID CSS length.
  *
  * React appends `px` to a numeric style value and passes a string through
- * verbatim, and this component's default is the string `'24'` — so it emitted
+ * verbatim, and this component's default was the string `'24'` — so it emitted
  * `style="width:24;height:24"`, which the browser discards as invalid. Harmless
  * for as long as every caller sized the icon with a utility class; visible the
  * moment an icon renders inline in prose with no class of its own.
+ *
+ * A size the caller gives is an inline style; with none, the 24 pixels are
+ * attributes, so that a class still sizes the icon.
  */
 describe('icon size is a valid CSS length', () => {
   const styleOf = (props) =>
@@ -151,8 +154,24 @@ describe('icon size is a valid CSS length', () => {
       /style="([^"]*)"/
     ) || [])[1] || ''
 
-  it('adds px to the bare-number default', () => {
-    expect(styleOf({ name: 'check' })).toContain('width:24px')
+  it('with no size, is 24 pixels that a class can change', () => {
+    const html = withWebsite(() => renderToStaticMarkup(<Icon name="check" className="w-8 h-8" />))
+    expect(html).toMatch(/<svg[^>]*\swidth="24"/)
+    expect(html).toMatch(/<svg[^>]*\sheight="24"/)
+    expect(styleOf({ name: 'check' })).not.toContain('width')
+  })
+
+  it('a size given is the icon\'s, over any class', () => {
+    const html = withWebsite(() => renderToStaticMarkup(<Icon name="check" size="32" className="w-4 h-4" />))
+    expect(html).toContain('width:32px')
+    expect(html).not.toMatch(/<svg[^>]*\swidth="/)
+  })
+
+  it('holds its place, while its drawing is on its way, as a class sizes it', () => {
+    // A library icon the render doesn't hold yet: the placeholder takes the class as the icon will.
+    const html = withWebsite(() => renderToStaticMarkup(<Icon icon="lu-house" className="w-8 h-8" />))
+    expect(html).toMatch(/<svg[^>]*class="[^"]*w-8 h-8[^"]*"[^>]*width="24"/)
+    expect(html).not.toContain('style=')
   })
 
   it('adds px to a bare-number string', () => {

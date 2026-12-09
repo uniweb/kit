@@ -60,6 +60,31 @@ function cssLength(value) {
     : value
 }
 
+/** The size an icon is drawn at when its caller gives none, until a class or a stylesheet says otherwise. */
+const DEFAULT_SIZE = 24
+
+/**
+ * How an icon is sized. A size given is the icon's, over any class: an inline style. None given, it is
+ * `DEFAULT_SIZE` pixels as `width` and `height` attributes, which any CSS overrides, so a class such as
+ * `w-8 h-8` sizes it, as a developer writing one expects.
+ *
+ * ⛔ From 2026-08-12, when `cssLength` made the default `'24'` a valid length, until 2026-12-09, the
+ * default was an inline style too, and an icon sized with a class alone was drawn at 24 pixels whatever
+ * the class said.
+ */
+function sized(size) {
+  if (size === undefined || size === null || size === '') return { width: DEFAULT_SIZE, height: DEFAULT_SIZE }
+  return { style: { width: cssLength(size), height: cssLength(size) } }
+}
+
+/**
+ * The place an icon holds while its drawing is on its way, sized as the icon will be: an empty `<svg>`,
+ * so that a class sizes it as it sizes the icon, and nothing moves when the drawing arrives.
+ */
+function Placeholder({ size, className }) {
+  return <svg className={cn('inline-block', className)} {...sized(size)} role="img" aria-hidden="true" />
+}
+
 /**
  * Extract an attribute value from an SVG opening tag string
  */
@@ -127,7 +152,8 @@ function parseSvg(svgContent) {
  * @param {string} [props.name] - Built-in icon name or library icon name
  * @param {string} [props.svg] - Direct SVG content
  * @param {string} [props.url] - URL to fetch SVG from
- * @param {string} [props.size='24'] - Icon size in pixels
+ * @param {string|number} [props.size] - Icon size: pixels, or any CSS length, over any class. Without
+ *   it, 24 pixels that a class (`w-8 h-8`) or a stylesheet can change
  * @param {string} [props.color] - Icon color (defaults to currentColor)
  * @param {boolean} [props.preserveColors=false] - Keep original SVG colors
  * @param {string} [props.className] - Additional CSS classes
@@ -158,7 +184,7 @@ export function Icon({
   svg,
   url,
   icon, // Legacy prop - can be string (URL) or object
-  size = '24',
+  size,
   color,
   preserveColors = false,
   className,
@@ -277,16 +303,7 @@ export function Icon({
 
   // Loading state - SSR-safe placeholder
   if (loading) {
-    return (
-      loadingComponent || (
-        <span
-          className={cn('inline-flex items-center justify-center', className)}
-          style={{ width: cssLength(size), height: cssLength(size) }}
-          role="img"
-          aria-hidden="true"
-        />
-      )
-    )
+    return loadingComponent || <Placeholder size={size} className={className} />
   }
 
   // Error state
@@ -302,8 +319,7 @@ export function Icon({
         <img
           src={iconUrl}
           alt=""
-          width={size}
-          height={size}
+          {...sized(size)}
           className={className}
           aria-hidden="true"
           {...props}
@@ -312,22 +328,15 @@ export function Icon({
     }
     // Library icon pending resolution - render placeholder
     if (iconLibrary && iconName) {
-      return (
-        <span
-          className={cn('inline-flex items-center justify-center', className)}
-          style={{ width: cssLength(size), height: cssLength(size) }}
-          role="img"
-          aria-hidden="true"
-        />
-      )
+      return <Placeholder size={size} className={className} />
     }
     return null
   }
 
   // Build style
+  const { style: sizeStyle, ...sizeAttributes } = sized(size)
   const style = {
-    width: cssLength(size),
-    height: cssLength(size),
+    ...sizeStyle,
     ...(color && !preserveColors ? { color } : {})
   }
 
@@ -352,6 +361,7 @@ export function Icon({
       strokeLinecap={svgData.strokeLinecap ?? undefined}
       strokeLinejoin={svgData.strokeLinejoin ?? undefined}
       className={cn('inline-block', className)}
+      {...sizeAttributes}
       style={style}
       role="img"
       aria-hidden="true"
