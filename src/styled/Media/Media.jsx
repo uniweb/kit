@@ -14,7 +14,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { cn } from '../../utils/index.js'
 import { detectMediaType } from '../../utils/index.js'
-import { youTubeId, vimeoId, youTubeEmbedUrl, vimeoEmbedUrl } from '../../utils/video-embed.js'
+import { youTubeId, vimeoId, youTubeStart, vimeoStart, youTubeEmbedUrl, vimeoEmbedUrl } from '../../utils/video-embed.js'
 
 /**
  * Get thumbnail URL for a video
@@ -34,13 +34,13 @@ function getVideoThumbnail(src, type) {
 /**
  * YouTube Player Component
  */
-function YouTubePlayer({ videoId, autoplay, muted, loop, onReady, onStateChange, title, className }) {
+function YouTubePlayer({ videoId, start, autoplay, muted, loop, onReady, onStateChange, title, className }) {
   const iframeRef = useRef(null)
 
   return (
     <iframe
       ref={iframeRef}
-      src={youTubeEmbedUrl(videoId, { autoplay, muted, loop })}
+      src={youTubeEmbedUrl(videoId, { autoplay, muted, loop, start })}
       className={cn('w-full h-full', className)}
       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
       allowFullScreen
@@ -53,10 +53,10 @@ function YouTubePlayer({ videoId, autoplay, muted, loop, onReady, onStateChange,
 /**
  * Vimeo Player Component
  */
-function VimeoPlayer({ videoId, autoplay, muted, loop, title, className }) {
+function VimeoPlayer({ videoId, start, autoplay, muted, loop, title, className }) {
   return (
     <iframe
-      src={vimeoEmbedUrl(videoId, { autoplay, muted, loop })}
+      src={vimeoEmbedUrl(videoId, { autoplay, muted, loop, start })}
       className={cn('w-full h-full', className)}
       allow="autoplay; fullscreen; picture-in-picture"
       allowFullScreen
@@ -277,6 +277,7 @@ export function Media({
         if (!videoId) return null
         return (
           <YouTubePlayer
+            start={youTubeStart(videoSrc)}
             title={caption || alt || undefined}
             videoId={videoId}
             autoplay={autoplay || (facade && showVideo)}
@@ -291,6 +292,7 @@ export function Media({
         if (!videoId) return null
         return (
           <VimeoPlayer
+            start={vimeoStart(videoSrc)}
             title={caption || alt || undefined}
             videoId={videoId}
             autoplay={autoplay || (facade && showVideo)}

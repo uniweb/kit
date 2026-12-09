@@ -65,6 +65,49 @@ export function youTubeId(url) {
 }
 
 /**
+ * Seconds from a written time: `90`, `90s`, `1m30s`, `1h2m3s`. Null for none, zero or anything else.
+ *
+ * @param {string|null} value
+ * @returns {number|null}
+ */
+function seconds(value) {
+  const written = typeof value === 'string' ? value.trim() : ''
+  const m = written && /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(written)
+  if (!m) return null
+  const total = Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0)
+  return total > 0 ? total : null
+}
+
+/**
+ * Where a YouTube video starts, in seconds, as its address says: `t=` on a shared link
+ * (`youtu.be/ID?t=90`, `watch?v=ID&t=1m30s`, or after `#`, as older links have it) and `start=`
+ * on an embed's. Null for an address that names no time.
+ *
+ * ⛔ Until 2026-12-09 the time was dropped when the embed's address was rebuilt, so a video an
+ * author shared from a moment started at its beginning.
+ *
+ * @param {string} url
+ * @returns {number|null}
+ */
+export function youTubeStart(url) {
+  if (!youTubeId(url)) return null
+  const address = absolute(url)
+  const hash = new URLSearchParams(address.hash.slice(1))
+  return seconds(address.searchParams.get('t') ?? address.searchParams.get('start') ?? hash.get('t'))
+}
+
+/**
+ * Where a Vimeo video starts, in seconds, as its address says (`vimeo.com/ID#t=90s`). Null for none.
+ *
+ * @param {string} url
+ * @returns {number|null}
+ */
+export function vimeoStart(url) {
+  if (!vimeoId(url)) return null
+  return seconds(new URLSearchParams(url.split('#')[1] || '').get('t'))
+}
+
+/**
  * A Vimeo video's id. Null for anything else.
  *
  * @param {string} url
@@ -79,11 +122,13 @@ export function vimeoId(url) {
  * The address to embed a YouTube video from.
  *
  * @param {string} id - the video's id (`youTubeId`)
- * @param {{ autoplay?: boolean, muted?: boolean, loop?: boolean }} [options]
+ * @param {{ autoplay?: boolean, muted?: boolean, loop?: boolean, start?: number|null }} [options] -
+ *   `start`, in seconds, from `youTubeStart`
  * @returns {string}
  */
-export function youTubeEmbedUrl(id, { autoplay = false, muted = false, loop = false } = {}) {
+export function youTubeEmbedUrl(id, { autoplay = false, muted = false, loop = false, start = null } = {}) {
   const params = new URLSearchParams({ enablejsapi: '1', rel: '0' })
+  if (start > 0) params.set('start', String(Math.floor(start)))
   if (autoplay) params.set('autoplay', '1')
   if (muted) params.set('mute', '1')
   if (loop) {
@@ -97,13 +142,15 @@ export function youTubeEmbedUrl(id, { autoplay = false, muted = false, loop = fa
  * The address to embed a Vimeo video from.
  *
  * @param {string} id - the video's id (`vimeoId`)
- * @param {{ autoplay?: boolean, muted?: boolean, loop?: boolean }} [options]
+ * @param {{ autoplay?: boolean, muted?: boolean, loop?: boolean, start?: number|null }} [options] -
+ *   `start`, in seconds, from `vimeoStart`
  * @returns {string}
  */
-export function vimeoEmbedUrl(id, { autoplay = false, muted = false, loop = false } = {}) {
+export function vimeoEmbedUrl(id, { autoplay = false, muted = false, loop = false, start = null } = {}) {
   const params = new URLSearchParams({ dnt: '1' })
   if (autoplay) params.set('autoplay', '1')
   if (muted) params.set('muted', '1')
   if (loop) params.set('loop', '1')
-  return `https://player.vimeo.com/video/${encodeURIComponent(id)}?${params}`
+  const at = start > 0 ? `#t=${Math.floor(start)}s` : ''
+  return `https://player.vimeo.com/video/${encodeURIComponent(id)}?${params}${at}`
 }
