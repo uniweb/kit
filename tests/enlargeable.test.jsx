@@ -117,6 +117,12 @@ describe('in the browser', () => {
     expect(screen.getByRole('button', { name: 'The diagram' })).toBeTruthy()
   })
 
+  it('shows the zoom cursor on the picture, and not on the space round it that opens nothing', () => {
+    const { container } = render(<Enlargeable className="p-4">{picture()}</Enlargeable>)
+    expect(container.querySelector('img').style.cursor).toBe('zoom-in')
+    expect(container.querySelector('[data-enlargeable]').style.cursor).toBe('')
+  })
+
   it('measures again when a lazy picture arrives', () => {
     const { container } = render(<Enlargeable>{picture([0, 0])}</Enlargeable>)
     expect(screen.queryByRole('button')).toBeNull()
@@ -135,6 +141,7 @@ describe('in the browser', () => {
   ])('offers nothing for a picture %s', (_, ui) => {
     const { container } = render(ui())
     expect(screen.queryByRole('button')).toBeNull()
+    expect(container.querySelector('img').style.cursor).toBe('')
     fireEvent.click(container.querySelector('img'))
     expect(screen.queryByRole('dialog')).toBeNull()
   })

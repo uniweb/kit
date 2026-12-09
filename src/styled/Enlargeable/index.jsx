@@ -76,6 +76,20 @@ function contextOf(box) {
   return box?.closest('.context-light, .context-medium, .context-dark')?.className.match(/\bcontext-(?:light|medium|dark)\b/)?.[0]
 }
 
+/**
+ * The zoom cursor on the picture a click opens, and nowhere else in the box: the space beside a
+ * picture narrower than its box, or the padding round it, opens nothing.
+ *
+ * @param {{ current: HTMLImageElement|null }} pointed - the picture that has it now
+ * @param {HTMLImageElement|null} img - the one to give it to, or none
+ */
+function pointAt(pointed, img) {
+  if (pointed.current === img) return
+  if (pointed.current) pointed.current.style.cursor = ''
+  if (img) img.style.cursor = 'zoom-in'
+  pointed.current = img
+}
+
 function windowRoom() {
   return {
     availableWidth: document.documentElement.clientWidth - 2 * GUTTER,
@@ -96,12 +110,14 @@ function windowRoom() {
  */
 export function Enlargeable({ children, minScale, disabled, whole, className, style, ...props }) {
   const box = useRef(null)
+  const pointed = useRef(null)
   const [offer, setOffer] = useState(null)
   const [opened, setOpened] = useState(null)
 
   const measure = useCallback(() => {
     const img = shownImage(box.current)
     if (disabled || !img || img.closest('a') || img.getAttribute('aria-hidden') === 'true') {
+      pointAt(pointed, null)
       setOffer(null)
       return
     }
@@ -114,10 +130,12 @@ export function Enlargeable({ children, minScale, disabled, whole, className, st
       ...windowRoom(),
     })
     if (!width) {
+      pointAt(pointed, null)
       setOffer(null)
       return
     }
-    // A picture narrower than its box, set by a `width`, keeps the button on its own corner.
+    pointAt(pointed, img)
+    // A picture narrower than its box, set by a `width` or centred in it, keeps the button on its own corner.
     const outer = box.current.getBoundingClientRect()
     const top = Math.round(shown.top - outer.top)
     const right = Math.round(outer.right - shown.right)
@@ -164,7 +182,7 @@ export function Enlargeable({ children, minScale, disabled, whole, className, st
         ref={box}
         data-enlargeable=""
         className={className}
-        style={{ position: 'relative', cursor: offer ? 'zoom-in' : undefined, ...style }}
+        style={{ position: 'relative', ...style }}
         // The picture stays the bigger target for a pointer; the button is what a keyboard, a
         // screen reader and a phone with no hover get.
         onClick={(event) => {
