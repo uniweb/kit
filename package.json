@@ -52,7 +52,7 @@
     "clsx": "^2.1.0",
     "shiki": "^3.0.0",
     "tailwind-merge": "^3.6.0",
-    "temml": "^0.13.2"
+    "temml": "0.13.5"
   },
   "peerDependencies": {
     "react": "^19.0.0",
