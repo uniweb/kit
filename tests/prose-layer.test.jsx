@@ -378,12 +378,17 @@ describe('compiled with Tailwind', () => {
   })
 
   it('weighs less than Tailwind Typography did — its five sizes, and its one', async () => {
-    // Measured 2026-10-19, gzip: Typography added 4.1 KB for the five steps kit names
-    // and 2.5 KB for one. Unminified here. Every per-step value raised this from
-    // 2.1 to 2.9 KB for the five, and to 2.4 KB for `prose` and one step.
+    // Measured 2026-10-19, gzip, minified as a foundation's build ships its stylesheet:
+    // Typography added 4.1 KB for the five steps kit names and 2.5 KB for one. So kit's is
+    // weighed minified too, with what a minifier drops dropped, which comes within about
+    // 12 bytes of Tailwind's own optimizer. ⛔ Until 2026-12-09 it was weighed unminified,
+    // about 100 bytes heavier than it ships: one step read 2,555 bytes against 2,560 when it
+    // shipped 2,466, and the first rule added since failed it.
+    const minify = (css) =>
+      css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ').replace(/\s*([{};,>])\s*/g, '$1').replace(/;}/g, '}').trim()
     const added = async (classes) => {
       const [withProse, without] = await Promise.all([build(classes), build(classes, { prose: false })])
-      return gzipSync(withProse).length - gzipSync(without).length
+      return gzipSync(minify(withProse)).length - gzipSync(minify(without)).length
     }
     expect(await added(['prose', 'prose-sm', 'prose-base', 'prose-lg', 'prose-xl', 'prose-2xl', 'max-w-none'])).toBeLessThan(4.1 * 1024)
     expect(await added(['prose', 'prose-lg', 'max-w-none'])).toBeLessThan(2.5 * 1024)

@@ -353,6 +353,8 @@ function renderCell(cell, block, components) {
 /**
  * An image in the flow: its figure, its place on the page, and its caption line, which holds the
  * caption and the image's author — its credit — as a document's holds its author and description.
+ * The figure says it is an image's (`data-kind="image"`), as a video's and a diagram's say theirs,
+ * so `prose-tokens.css` lays out the figures kit draws and leaves a foundation's own alone.
  * `frame` goes around the picture alone, for an entry of a foundation's `components` that keeps the rest.
  *
  * @param {Object} props
@@ -363,7 +365,7 @@ export function ImageElement({ element, frame: Frame = React.Fragment }) {
   const { url, src, alt, caption, author, role, width, height, loading } = element.attrs || {}
   if (role === 'icon') return <Icon {...element.attrs} />
   return (
-    <figure id={authoredId(element)} data-placement={placementOf(element)}>
+    <figure id={authoredId(element)} data-kind="image" data-placement={placementOf(element)}>
       {/* The size holds the picture's place on the page while its file loads. ⛔ Until
           2026-11-02 only `<Visual>` passed it on, so what's under a picture in a page's
           body jumped when the file arrived, whatever its author wrote. */}

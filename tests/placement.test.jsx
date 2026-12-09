@@ -46,12 +46,12 @@ const table = (attrs) => ({
 describe('Render — data-placement on the block in the flow', () => {
   test.each(PLACEMENTS)('an image placed %s', (placement) => {
     const out = html(<Render content={doc({ type: 'image', attrs: { src: '/h.jpg', alt: 'H', placement } })} />)
-    expect(out).toContain(`<figure data-placement="${placement}">`)
+    expect(out).toContain(`<figure data-kind="image" data-placement="${placement}">`)
   })
 
   test('an image placed nowhere has no attribute — the text column', () => {
     const out = html(<Render content={doc({ type: 'image', attrs: { src: '/h.jpg', alt: 'H' } })} />)
-    expect(out).toContain('<figure>')
+    expect(out).toContain('<figure data-kind="image">')
     expect(out).not.toContain('data-placement')
   })
 
@@ -143,5 +143,21 @@ describe('prose-tokens.css lays out each placement', () => {
   const selectors = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]+)\{/g)].map((m) => m[1].trim())
   test.each(PLACEMENTS)('%s has a rule', (placement) => {
     expect(selectors.some((s) => s.startsWith('.prose ') && s.includes(`[data-placement="${placement}"]`))).toBe(true)
+  })
+
+  // Placed nowhere, a picture narrower than the column sits in its middle, and an image's caption is as
+  // wide as its picture: the figures kit draws, by their kind, so a foundation's own figure keeps its layout.
+  const rule = (selector) => css.replace(/\/\*[\s\S]*?\*\//g, '').match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^{]*\\{([^}]*)\\}`))?.[1] ?? ''
+  test("an image's figure, placed nowhere, is as wide as its picture, in the middle, and never narrower than 12em", () => {
+    const body = rule('.prose :where([data-kind="image"]:not([data-placement]))')
+    expect(body).toMatch(/width:\s*fit-content/)
+    expect(body).toMatch(/min-width:\s*min\(100%, 12em\)/)
+    expect(body).toMatch(/margin-inline:\s*auto/)
+  })
+  test("an image's caption is left out of its figure's width, so it wraps at the picture's", () => {
+    expect(rule('.prose :where([data-kind="image"] > figcaption)')).toMatch(/contain:\s*inline-size/)
+  })
+  test("an image's and a diagram's picture sit in the middle of what holds them", () => {
+    expect(rule('.prose :where([data-kind="image"] img, [data-kind="diagram"] img)')).toMatch(/margin-inline:\s*auto/)
   })
 })

@@ -774,6 +774,32 @@
     line-height: var(--_prose-caption-leading);
     margin-top: var(--_prose-caption-gap);
   }
+  /* A picture narrower than the column sits in the middle of it: an image or a
+     diagram drawn at its own size, such as a small screenshot or a flowchart
+     (a block, as Tailwind's reset makes every image, and as Mermaid draws
+     one). An image's figure is as wide as its picture, so its caption is too,
+     and starts under the picture's edge, as a caption does in a book; a
+     picture as wide as the column, and its caption, are where they always
+     were. The figure is never narrower than 12em, so a caption under a small
+     picture, or under one whose size is not known until it loads, keeps a
+     measure of about thirty characters (`contain` leaves the caption out of
+     the figure's width), and only a picture narrower than that has a caption
+     wider than itself. These are the figures kit draws, by their kind: a
+     foundation's own figure in the text, such as an inset's, keeps its own
+     layout, a placed figure its place, and a video fills the column. ⛔ Until
+     2026-12-09 such a picture sat at the start of the column, with all the
+     space beside it on one side. */
+  .prose :where([data-kind="image"]:not([data-placement])):not(:where(.not-prose, .not-prose *)) {
+    width: fit-content;
+    min-width: min(100%, 12em);
+    margin-inline: auto;
+  }
+  .prose :where([data-kind="image"] > figcaption):not(:where(.not-prose, .not-prose *)) {
+    contain: inline-size;
+  }
+  .prose :where([data-kind="image"] img, [data-kind="diagram"] img):not(:where(.not-prose, .not-prose *)) {
+    margin-inline: auto;
+  }
   /* A caption before what it captions has its space below it: a code block's
      title (<Render>: its fence's `title`, else `filename`), in a figure that
      takes a figure's place in the flow. */
