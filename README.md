@@ -17,17 +17,8 @@ Kit is designed to be bundled into your foundation (not externalized like `@uniw
 - **Customizable** — Override or extend any component without carrying dead code
 - **Small foundations** — A minimal foundation using just `Link` and `useWebsite` stays tiny
 
-```js
-// vite.config.js - Kit is bundled, core is external
-export default {
-  build: {
-    rollupOptions: {
-      external: ['react', 'react-dom', 'react-router-dom', '@uniweb/core']
-      // Note: @uniweb/kit is NOT in external — it gets tree-shaken
-    }
-  }
-}
-```
+`defineFoundationConfig()`, from `@uniweb/build`, builds a foundation that way: Kit is bundled and
+tree-shaken, and React and `@uniweb/core` are left for the site to provide.
 
 ## Quick Start
 
