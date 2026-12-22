@@ -59,6 +59,67 @@ describe('seeding from `default`', () => {
     rerender({ d: CONTROLS })
     expect(result.current.values.email).toBe('a@b.co')
   })
+
+  // ⛔ Until 2026-12-22 the values started over whenever the definition was a new object, so a form
+  // written in the component, or one made again by the hook it comes from, lost what was typed.
+  it('⭐ keeps what was typed when the definition is made again and says the same', () => {
+    const { result, rerender } = renderHook(({ d }) => useFormValues(d), {
+      initialProps: { d: structuredClone(CONTROLS) },
+    })
+    act(() => result.current.setValue('email', 'a@b.co'))
+    rerender({ d: structuredClone(CONTROLS) })
+    expect(result.current.values).toEqual({ email: 'a@b.co', plan: 'free', agree: false })
+  })
+
+  it('⭐ takes a definition written in the component, a new one on every render', () => {
+    let renders = 0
+    const { result } = renderHook(() => {
+      renders++
+      return useFormValues([{ name: 'email', type: 'string' }, { name: 'tags', type: 'string', multiple: true, default: ['a'] }])
+    })
+    act(() => result.current.setValue('email', 'a@b.co'))
+    expect(result.current.values).toEqual({ email: 'a@b.co', tags: ['a'] })
+    expect(renders).toBeLessThan(6)
+  })
+
+  it('keeps what was typed when only a label changes, and hands on the new label', () => {
+    const { result, rerender } = renderHook(({ d }) => useFormValues(d), {
+      initialProps: { d: [{ name: 'email', label: 'Email', type: 'string' }] },
+    })
+    act(() => result.current.setValue('email', 'a@b.co'))
+    rerender({ d: [{ name: 'email', label: 'Your email', type: 'string' }] })
+    expect(result.current.controls[0].label).toBe('Your email')
+    expect(result.current.values.email).toBe('a@b.co')
+  })
+
+  it('when starting values change, keeps what was typed and gives the rest their new ones', () => {
+    // An entry read again under its open form, after someone else changed it.
+    const form = (title, seats) => [
+      { name: 'head', type: 'group', children: [{ name: 'title', type: 'string', default: title }, { name: 'seats', type: 'int', default: seats }] },
+    ]
+    const { result, rerender } = renderHook(({ d }) => useFormValues(d), { initialProps: { d: form('Knots', 8) } })
+    act(() => result.current.setValue('head.title', 'Knots and hitches'))
+    rerender({ d: form('Knot tying', 12) })
+    expect(result.current.values).toEqual({ head: { title: 'Knots and hitches', seats: 12 } })
+    act(() => result.current.reset())
+    expect(result.current.values).toEqual({ head: { title: 'Knot tying', seats: 12 } })
+  })
+
+  it('CONTROL — a control that became another type starts from its starting value', () => {
+    const { result, rerender } = renderHook(({ d }) => useFormValues(d), {
+      initialProps: { d: [{ name: 'seats', type: 'string', default: 'two' }] },
+    })
+    act(() => result.current.setValue('seats', 'three'))
+    rerender({ d: [{ name: 'seats', type: 'int', default: 4 }] })
+    expect(result.current.values).toEqual({ seats: 4 })
+  })
+
+  it('takes the form once it is there, from none', () => {
+    const { result, rerender } = renderHook(({ d }) => useFormValues(d), { initialProps: { d: null } })
+    expect(result.current.controls).toEqual([])
+    rerender({ d: CONTROLS })
+    expect(result.current.values).toEqual({ plan: 'free', agree: false })
+  })
 })
 
 describe('editing', () => {

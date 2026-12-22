@@ -59,6 +59,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
  * is a stronger rule than `required` and belongs to the component that knows it
  * is a consent box.
  *
+ * ## What was typed stays
+ *
+ * A value stays while the control it was typed in does. A definition that is a new
+ * object and says the same changes nothing, so it can be written in the component
+ * or come from another hook. When it does change, a control nobody touched takes
+ * its new starting value, and one that went away takes its value with it. To start
+ * over for something else, such as another entry, give the component another `key`.
+ *
  * ## Both authored shapes
  *
  * Accepts a list of controls, and also the older map keyed by control name —
@@ -79,26 +87,27 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
  */
 export function useFormValues(definition) {
   const controls = useMemo(() => flatten(normalize(definition)), [definition])
-  const initial = useMemo(() => seed(controls), [controls])
+  const start = useMemo(() => ({ controls, values: seed(controls), says: startOf(controls) }), [controls])
 
-  const [values, setValues] = useState(initial)
+  const [values, setValues] = useState(start.values)
 
-  // Re-seed when the DEFINITION changes, not on every render. An author editing
-  // the form in the visual app changes it under a mounted component, and values
-  // keyed to controls that no longer exist would linger in the payload.
-  const seededFrom = useRef(initial)
+  // The definition can change under a mounted form: an author edits it in the
+  // visual app, or the entry it was made from is read again. Compared by what it
+  // SAYS, never by identity: a definition written in the component, or made by
+  // another hook, may be a new object on every render that says the same thing.
+  const startedFrom = useRef(start)
   useEffect(() => {
-    if (seededFrom.current !== initial) {
-      seededFrom.current = initial
-      setValues(initial)
-    }
-  }, [initial])
+    const before = startedFrom.current
+    if (before.says === start.says) return
+    startedFrom.current = start
+    setValues((held) => carryOver(held, before, start))
+  }, [start])
 
   const setValue = useCallback((path, value) => {
     setValues((prev) => setIn(prev, String(path).split('.'), value))
   }, [])
 
-  const reset = useCallback(() => setValues(seededFrom.current), [])
+  const reset = useCallback(() => setValues(startedFrom.current.values), [])
 
   const missing = useMemo(
     () => controls.filter((c) => c.required && isEmpty(valueAt(values, c.path))).map((c) => c.path),
@@ -161,6 +170,26 @@ function seed(controls) {
     out = setIn(out, control.path.split('.'), control.default)
   }
   return out
+}
+
+// What decides the values a form starts from, as text two definitions can be compared by.
+function startOf(controls) {
+  return JSON.stringify(controls.map((c) => [c.path, c.type, c.isGroup, c.default]))
+}
+
+/**
+ * The values under a changed definition: its own starting values, with what was
+ * typed kept in every control that is still there. A control nobody touched takes
+ * its new starting value, and one that went away, or became another type, takes
+ * its value with it.
+ */
+function carryOver(held, before, after) {
+  const typeOf = new Map(before.controls.map((c) => [c.path, c.type]))
+  return after.controls.reduce((out, { path, type, isGroup }) => {
+    if (isGroup || !typeOf.has(path) || typeOf.get(path) !== type) return out
+    const value = valueAt(held, path)
+    return value === valueAt(before.values, path) ? out : setIn(out, path.split('.'), value)
+  }, after.values)
 }
 
 // Immutable nested set; creates the intermediate objects a group needs.
