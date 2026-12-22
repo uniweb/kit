@@ -22,8 +22,8 @@ import { Prose } from '../Prose/index.jsx'
  * Article - Semantic article with prose typography
  *
  * @param {Object} props
- * @param {Object|Array} [props.content] - Parsed content (`.sequence`), a
- *   ProseMirror doc, or an array of ProseMirror nodes
+ * @param {Object|Array} [props.content] - The `content` a section receives, whole (its
+ *   `sequence` is what is drawn), a ProseMirror doc, or an array of ProseMirror nodes
  * @param {Object} [props.block] - Block instance (supplies content; resolves insets)
  * @param {Object} [props.components] - Per-element-type renderer overrides
  * @param {string} [props.size='lg'] - Text size: sm, base, lg, xl, 2xl
