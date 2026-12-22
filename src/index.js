@@ -14,6 +14,8 @@
 
 // Navigation
 export { Link } from './components/Link/index.js'
+// A page's own addresses, below its own (`subroutes: true`) — see hooks/useSubroute.js
+export { Subroutes, SubrouteLink } from './components/Subroutes/index.js'
 export { Image } from './components/Image/index.js'
 // Renders above the page from anywhere in the tree — see Overlay.jsx for why
 // a plain fixed+z-index element cannot escape a layout area.
@@ -65,6 +67,7 @@ export {
   useQueryable,
   useRouting,
   useActiveRoute,
+  useSubroute,
   useGoBack,
   useVersion,
   useScrolled,
