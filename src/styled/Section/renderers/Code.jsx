@@ -443,6 +443,19 @@ export function languagesInside(code, lang) {
 }
 
 /**
+ * A line this long is drawn without colours, and no line has a time limit.
+ *
+ * ⭐ How fast a device is must not decide what a page looks like. Shiki stops a line after 500 ms and
+ * leaves the rest of it in one colour. What takes that long is no long line: it is the first use of
+ * each pattern, when the browser compiles it. So until 2026-12-23 a page's first line with an `await`
+ * lost its colours on about half of its visits in Safari, and any line could on a slow phone.
+ *
+ * A length is the same on every device. The time a line takes grows with its square: the slowest of ten
+ * grammars, JavaScript's, takes 0.2 s for this many characters and 13.6 s for 20,000 (Shiki 3.23).
+ */
+const TOO_LONG_TO_COLOR = 2000
+
+/**
  * Highlight code to tokens, or null when Shiki or the theme cannot.
  */
 async function highlightTokens(code, language, highlighter, codeTheme) {
@@ -475,7 +488,8 @@ async function highlightTokens(code, language, highlighter, codeTheme) {
     }
     await Promise.all(inside)
 
-    return toHighlighted(highlighter.codeToTokens(code, { lang, ...themeOptions }), pair)
+    const limits = { tokenizeTimeLimit: 0, tokenizeMaxLineLength: TOO_LONG_TO_COLOR }
+    return toHighlighted(highlighter.codeToTokens(code, { lang, ...themeOptions, ...limits }), pair)
   } catch (error) {
     console.warn('[Code] Highlighting failed:', error)
     return null

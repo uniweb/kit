@@ -1,5 +1,5 @@
 /**
- * What a block holds has its colours whatever else the page shows.
+ * What a block holds has its colours whatever else the page shows, and however slow the device is.
  *
  * Shiki's Markdown colours a page's frontmatter and its fences with grammars it doesn't bring, so
  * a Markdown example had them only where another block had loaded them, and only when that one came
@@ -97,6 +97,30 @@ describe('a component file', () => {
     const alone = await colours(VUE, 'vue')
     await colours('$a: 1;', 'scss')
     expect(await colours(VUE, 'vue')).toEqual(alone)
+  })
+})
+
+describe('a line of code', () => {
+  const CODE = "await signpost.identify({ id: 'u_42', plan: 'pro' })\nconst next = await load()\n"
+  afterEach(() => vi.restoreAllMocks())
+
+  it('has all its colours on a device that takes a second over every word', async () => {
+    const quick = await colours(CODE, 'js')
+    expect(quick.length).toBeGreaterThan(8)
+    vi.resetModules()
+    ;({ Code } = await import('../src/styled/Section/renderers/Code.jsx'))
+    let now = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => (now += 1000))
+    expect(await colours(CODE, 'js')).toEqual(quick)
+  })
+
+  it('is plain when it is too long to colour, and leaves the lines around it their colours', async () => {
+    const long = `const data = "${'x'.repeat(2000)}"`
+    const tokens = await colours(`const a = 1\n${long}\nconst b = 2`, 'js')
+    expect(tokens.filter(([text]) => text.includes('xxx'))).toEqual([[long, '']])
+    const [first, last] = [tokens.find(([text]) => text.trim() === '1'), tokens.find(([text]) => text.trim() === '2')]
+    expect(first[1]).toBeTruthy()
+    expect(last[1]).toBe(first[1])
   })
 })
 
