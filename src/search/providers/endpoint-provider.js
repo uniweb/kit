@@ -15,6 +15,7 @@
 
 import { emptyResult } from '@uniweb/projections/search/result'
 import { resolveServiceUrl } from '../../utils/services.js'
+import { ownRoutes } from '../own-route.js'
 
 /**
  * Resolve a declared endpoint against the site's base path.
@@ -76,9 +77,10 @@ function extractResults(payload) {
  * Normalize one server result into the shared contract.
  *
  * @param {Object} raw
+ * @param {(route: string) => string} own - a page's own route, from the one the index names it by
  * @returns {Object}
  */
-function normalize(raw) {
+function normalize(raw, own) {
   const route = raw?.route ?? ''
   const anchor = raw?.anchor ?? null
 
@@ -86,7 +88,7 @@ function normalize(raw) {
     ...emptyResult(),
     id: raw?.id ?? '',
     type: raw?.type ?? '',
-    route,
+    route: own(route),
     // Prefer a server-built href; fall back to composing one, so a backend that
     // returns only route + anchor still yields a working link.
     href: raw?.href ?? (anchor ? `${route}#${anchor}` : route),
@@ -202,7 +204,8 @@ export function createEndpointProvider(website, options = {}) {
       }
 
       const payload = await response.json()
-      const results = extractResults(payload).map(normalize)
+      const own = ownRoutes(website)
+      const results = extractResults(payload).map((raw) => normalize(raw, own))
 
       // Filters are applied client-side because they are not part of the wire
       // contract a third-party endpoint is expected to honor. A server that

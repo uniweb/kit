@@ -37,6 +37,8 @@
  * never loads it.
  */
 
+import { ownRoutes } from '../own-route.js'
+
 // In-memory caches, keyed by index URL. Module-scope is correct here: this
 // only ever runs in one browser tab, unlike the edge's per-PoP isolates.
 const indexCache = new Map()
@@ -265,7 +267,11 @@ export function createIndexProvider(website, options = {}) {
 
     const index = await loadSearchIndex(indexUrl, { cacheKey, useStorage })
 
-    const entries = index.entries || []
+    const own = ownRoutes(website)
+    const entries = (index.entries || []).map((entry) => {
+      const route = own(entry.route)
+      return route === entry.route ? entry : { ...entry, route }
+    })
     // ⛔ THE LEAF, NOT THE BARREL. `@uniweb/projections/search` re-exports the
     // build-time generators too, and `extract.js` reaches `insets.js` and
     // `pages.js` — site-content extraction a browser search box has no use for.
