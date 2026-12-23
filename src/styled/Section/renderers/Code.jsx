@@ -403,6 +403,45 @@ export function toHighlighted(result, pair) {
   return { tokens: result.tokens, style, pair }
 }
 
+/** A fence's language, where Shiki's Markdown draws it with a grammar of another name. */
+const FENCE_GRAMMARS = new Map([['jsx', 'javascript'], ['json5', 'json']])
+
+/** What a fence calls plain text, which no grammar draws. */
+const PLAIN_TEXT = new Set(['text', 'txt', 'plain', 'plaintext'])
+
+/**
+ * The languages a block holds besides its own: a Markdown page's frontmatter and fences, the JSX of
+ * an MDX page, a component file's `<style lang="scss">`.
+ *
+ * ⭐ A grammar that can hold any language brings none of them, and Shiki colours what is inside with
+ * the grammars loaded by then. So until 2026-12-23 a Markdown example's frontmatter had its colours
+ * only where another block of the page was YAML, and only when that one was drawn first: one page
+ * was coloured differently from one visit to the next.
+ *
+ * The names are those the grammars read (measured on Shiki 3.23, every name in the corpus).
+ * AsciiDoc, LaTeX, Haml, Pug and wikitext hold others the same way, and are not read here.
+ *
+ * @param {string} code
+ * @param {string} lang - the block's own language
+ * @returns {string[]}
+ */
+export function languagesInside(code, lang) {
+  const names = new Set()
+  if (lang === 'markdown' || lang === 'mdx') {
+    if (code.startsWith('---')) names.add('yaml')
+    if (lang === 'mdx') names.add('tsx')
+    for (const [, fence] of code.matchAll(/^[ \t>]*(?:`{3,}|~{3,})[ \t]*([\w-]+)/gm)) {
+      const name = fence.toLowerCase()
+      if (!PLAIN_TEXT.has(name)) names.add(FENCE_GRAMMARS.get(name) ?? name)
+    }
+  } else if (lang === 'vue' || lang === 'svelte' || lang === 'astro') {
+    for (const [, name] of code.matchAll(/<(?:script|style|template)\b[^>]*?\slang=["']([\w-]+)["']/gi)) {
+      names.add(name.toLowerCase())
+    }
+  }
+  return [...names]
+}
+
 /**
  * Highlight code to tokens, or null when Shiki or the theme cannot.
  */
@@ -413,20 +452,28 @@ async function highlightTokens(code, language, highlighter, codeTheme) {
     const themeOptions = await resolveThemeOptions(highlighter, codeTheme)
     const pair = Boolean(themeOptions.themes)
 
-    // Load language if not already loaded
-    const loadedLangs = highlighter.getLoadedLanguages()
     let lang = language?.toLowerCase() || 'plaintext'
     if (lang === 'plaintext') lang = 'text'
 
-    if (lang !== 'text' && !loadedLangs.includes(lang)) {
+    // Load a language if not already loaded
+    const load = async (name) => {
+      if (highlighter.getLoadedLanguages().includes(name)) return
+      await highlighter.loadLanguage(await loadGrammar(name))
+    }
+
+    // One that can't be had leaves its own part of the block plain.
+    const inside = languagesInside(code, lang).map((name) => load(name).catch(() => {}))
+
+    if (lang !== 'text') {
       try {
-        await highlighter.loadLanguage(await loadGrammar(lang))
+        await load(lang)
       } catch {
         // Not in the corpus, not reachable, or not compilable by the JS engine —
         // all three are "cannot highlight this", and a readable block beats none.
         lang = 'text'
       }
     }
+    await Promise.all(inside)
 
     return toHighlighted(highlighter.codeToTokens(code, { lang, ...themeOptions }), pair)
   } catch (error) {

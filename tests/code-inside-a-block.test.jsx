@@ -1,0 +1,121 @@
+/**
+ * What a block holds has its colours whatever else the page shows.
+ *
+ * Shiki's Markdown colours a page's frontmatter and its fences with grammars it doesn't bring, so
+ * a Markdown example had them only where another block had loaded them, and only when that one came
+ * first. The site reads the same code in every order here, and gets the same colours.
+ *
+ * It runs real Shiki, on the grammars the installed release holds, in place of the ones a page
+ * fetches.
+ *
+ * @vitest-environment jsdom
+ */
+
+import React from 'react'
+import { cleanup, render, waitFor } from '@testing-library/react'
+
+const asked = vi.hoisted(() => [])
+
+vi.mock('../src/styled/Section/renderers/shiki-corpus.js', async (importOriginal) => {
+  const { readdirSync } = await import('node:fs')
+  const { createRequire } = await import('node:module')
+  const { dirname, join } = await import('node:path')
+  const { pathToFileURL } = await import('node:url')
+  const shiki = createRequire(import.meta.url).resolve('shiki/core')
+  const at = (pkg, one) => dirname(createRequire(shiki).resolve(`@shikijs/${pkg}/${one}`))
+  const read = async (dir, name) => {
+    if (!readdirSync(dir).includes(`${name}.mjs`)) throw new Error(`no ${name}`)
+    return (await import(/* @vite-ignore */ pathToFileURL(join(dir, `${name}.mjs`)).href)).default
+  }
+  return {
+    ...(await importOriginal()),
+    loadGrammar: (name) => {
+      asked.push(name)
+      return read(at('langs', 'yaml'), name)
+    },
+    loadThemeByName: (name) => read(at('themes', 'github-dark'), name),
+  }
+})
+
+const FRONTMATTER = '---\ntype: Hero\ncount: 3\n---\n\n# Welcome\n'
+const FENCE = '![The stack](/stack.png)\n\n```yaml:overview\nlayers:\n  - name: site\n    count: 3\n```\n'
+const JSX_FENCE = '# A component\n\n```jsx\nexport const Hero = () => <h1 id="a">Hi</h1>\n```\n'
+const VUE = '<template>\n  <p>Hi</p>\n</template>\n\n<style lang="scss">\n$ink: #111;\n.a { .b { color: $ink; } }\n</style>\n'
+const YAML = 'name: site\ncount: 3\n'
+
+// A page of its own each time: the highlighter is the page's, and keeps the grammars it has.
+let Code, languagesInside
+beforeEach(async () => {
+  asked.length = 0
+  vi.resetModules()
+  ;({ Code, languagesInside } = await import('../src/styled/Section/renderers/Code.jsx'))
+})
+afterEach(cleanup)
+
+/** Draw one block, and read its tokens once it is highlighted: each piece of text and its colour. */
+async function colours(content, language) {
+  const { container } = render(<Code content={content} language={language} />)
+  await waitFor(() => expect(container.querySelector('code .line')).toBeTruthy(), { timeout: 8000 })
+  return [...container.querySelectorAll('code .line > span')].map((s) => [s.textContent, s.style.color])
+}
+
+const colourOf = (tokens, text) => tokens.find(([t]) => t.trim() === text)?.[1]
+
+describe('a Markdown example', () => {
+  it('has its frontmatter in YAML’s colours, on a page with no YAML block', async () => {
+    const tokens = await colours(FRONTMATTER, 'markdown')
+    const yaml = await colours('type: Hero\ncount: 3\n', 'yaml')
+    expect(colourOf(yaml, 'count')).toBeTruthy()
+    expect(colourOf(tokens, 'count')).toBe(colourOf(yaml, 'count'))
+    expect(colourOf(tokens, '3')).toBe(colourOf(yaml, '3'))
+  })
+
+  it.each([
+    ['a fence, with a name after its language', FENCE, 'yaml', YAML],
+    ['frontmatter', FRONTMATTER, 'yaml', YAML],
+    ['a fence whose language Markdown draws under another name', JSX_FENCE, 'javascript', 'const a = 1'],
+  ])('%s: the same colours before and after another block brings the language', async (_, code, language, other) => {
+    const alone = await colours(code, 'markdown')
+    await colours(other, language)
+    expect(await colours(code, 'markdown')).toEqual(alone)
+  })
+
+  it('keeps its own colours when a fence names a language there is no grammar for', async () => {
+    const tokens = await colours('# Title\n\n```nosuchlanguage\na: 1\n```\n', 'markdown')
+    expect(new Set(tokens.map(([, colour]) => colour)).size).toBeGreaterThan(1)
+    expect(asked).toContain('nosuchlanguage')
+  })
+
+  it('asks for a grammar once, however many fences name it', async () => {
+    await colours(`${FENCE}\n${FENCE}\n${FENCE}`, 'md')
+    expect(asked.filter((name) => name === 'yaml')).toHaveLength(1)
+  })
+})
+
+describe('a component file', () => {
+  it('has the colours of the language its style names, whatever else the page shows', async () => {
+    const alone = await colours(VUE, 'vue')
+    await colours('$a: 1;', 'scss')
+    expect(await colours(VUE, 'vue')).toEqual(alone)
+  })
+})
+
+describe('languagesInside', () => {
+  it('reads a Markdown page’s frontmatter and fences', () => {
+    expect(languagesInside('---\na: 1\n---\n\n```js\n```\n\n- item\n\n  ~~~Bash\n  ~~~\n\n> ```css\n> ```\n', 'markdown')).toEqual(['yaml', 'js', 'bash', 'css'])
+  })
+
+  it('takes no rule across the page, plain text or unnamed fence for one', () => {
+    expect(languagesInside('# T\n\n---\n\n```\nplain\n```\n\n```text\nplain\n```\n', 'markdown')).toEqual([])
+  })
+
+  it('gives an MDX page the JSX it is written in', () => {
+    expect(languagesInside('# T\n\n<Note>Hi</Note>\n', 'mdx')).toEqual(['tsx'])
+  })
+
+  it('CONTROL — a block that holds no other language asks for none', () => {
+    expect(languagesInside('// ```yaml\nconst a = "<style lang=\\"scss\\">"\n', 'javascript')).toEqual([])
+    expect(languagesInside('---\na: 1\n', 'yaml')).toEqual([])
+    expect(languagesInside('<html lang="en"></html>', 'html')).toEqual([])
+  })
+})
