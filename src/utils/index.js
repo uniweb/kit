@@ -44,6 +44,8 @@ export { LOCALE_DISPLAY_NAMES } from '@uniweb/core'
  */
 export { localeLabel as getLocaleLabel } from '@uniweb/core'
 
+export { formatDate, dayOf } from './dates.js'
+
 // ─────────────────────────────────────────────────────────────────
 // Icon Utilities
 // ─────────────────────────────────────────────────────────────────

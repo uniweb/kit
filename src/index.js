@@ -32,6 +32,9 @@ export {
   PlainText
 } from './components/Text/index.js'
 
+// Dates, in the page's language and on the day they name — see utils/dates.js
+export { DateText } from './components/DateText/index.js'
+
 // Media
 export { Media } from './components/Media/index.js'
 export { FileLogo } from './components/FileLogo/index.js'
@@ -142,6 +145,9 @@ export {
   // Locale utilities
   LOCALE_DISPLAY_NAMES,
   getLocaleLabel,
+  // Dates (DateText draws one)
+  formatDate,
+  dayOf,
   // Form submission utilities (low-level companion of useFormSubmit hook)
   submitForm,
   deriveSummary,
