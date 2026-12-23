@@ -46,6 +46,9 @@ export { Asset } from './components/Asset/index.js'
 // Data loading
 export { DataPlaceholder } from './components/DataPlaceholder.jsx'
 
+// A component whose code is fetched the first time it is drawn: an app, an editor, a map
+export { onDemand } from './components/onDemand/index.js'
+
 // A section's background, for a component that draws it itself (`background: 'self'`)
 export { SectionBackground } from './components/SectionBackground/index.js'
 
