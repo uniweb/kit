@@ -15,6 +15,7 @@ import React from 'react'
 import { cleanup, render, waitFor } from '@testing-library/react'
 
 const asked = vi.hoisted(() => [])
+const written = vi.hoisted(() => [])
 
 vi.mock('../src/styled/Section/renderers/shiki-corpus.js', async (importOriginal) => {
   const { readdirSync } = await import('node:fs')
@@ -37,6 +38,18 @@ vi.mock('../src/styled/Section/renderers/shiki-corpus.js', async (importOriginal
   }
 })
 
+// The syntax each pattern is asked for in, where kit asks: Shiki's own engine doesn't go through this.
+vi.mock('shiki/engine/javascript', async (importOriginal) => {
+  const real = await importOriginal()
+  return {
+    ...real,
+    defaultJavaScriptRegexConstructor: (pattern, options) => {
+      written.push(options.target)
+      return real.defaultJavaScriptRegexConstructor(pattern, options)
+    },
+  }
+})
+
 const FRONTMATTER = '---\ntype: Hero\ncount: 3\n---\n\n# Welcome\n'
 const FENCE = '![The stack](/stack.png)\n\n```yaml:overview\nlayers:\n  - name: site\n    count: 3\n```\n'
 const JSX_FENCE = '# A component\n\n```jsx\nexport const Hero = () => <h1 id="a">Hi</h1>\n```\n'
@@ -46,7 +59,7 @@ const YAML = 'name: site\ncount: 3\n'
 // A page of its own each time: the highlighter is the page's, and keeps the grammars it has.
 let Code, languagesInside
 beforeEach(async () => {
-  asked.length = 0
+  asked.length = written.length = 0
   vi.resetModules()
   ;({ Code, languagesInside } = await import('../src/styled/Section/renderers/Code.jsx'))
 })
@@ -121,6 +134,40 @@ describe('a line of code', () => {
     const [first, last] = [tokens.find(([text]) => text.trim() === '1'), tokens.find(([text]) => text.trim() === '2')]
     expect(first[1]).toBeTruthy()
     expect(last[1]).toBe(first[1])
+  })
+})
+
+describe('in Safari’s engine', () => {
+  const in_ = async (vendor, content, language) => {
+    vi.resetModules()
+    written.length = 0
+    vi.spyOn(navigator, 'vendor', 'get').mockReturnValue(vendor)
+    ;({ Code } = await import('../src/styled/Section/renderers/Code.jsx'))
+    return colours(content, language)
+  }
+  afterEach(() => vi.restoreAllMocks())
+
+  // Haskell has patterns that can be written only in the newest syntax. YAML has one for its comments
+  // that can be written only roughly in the older one: a dash or an accent would take their colour.
+  it.each([
+    ['javascript', "await signpost.identify({ id: 'u_42' })\nconst next = /[a-z]+/i.test(name) // so\n"],
+    ['css', '@media (min-width: 40rem) {\n  .card > a:hover { color: #0a0; margin: 1px auto }\n}\n'],
+    ['php', "<?php\nfunction total(array $all): int { return array_sum($all) ?? 0; }\necho TRUE, 'a';\n"],
+    ['yaml', '# menus — le café\nname: site # déjà\ncount: 3\n', 'and as before'],
+    ['haskell', 'module Main where\n\nmain :: IO ()\nmain = mapM_ print [1 .. 3] -- so\n', 'and as before'],
+  ])('%s: patterns it is slow to compile are written another way, and the colours are the same', async (language, code, both) => {
+    const elsewhere = await in_('Google Inc.', code, language)
+    expect(written).toEqual([])
+    expect(new Set(elsewhere.map(([, colour]) => colour)).size).toBeGreaterThan(2)
+    expect(await in_('Apple Computer, Inc.', code, language)).toEqual(elsewhere)
+    expect(written).toContain('ES2018')
+    if (both) expect(written).toContain('auto')
+  })
+
+  it('colours the code where nothing names the engine, as in Node', async () => {
+    const drawn = await in_(undefined, 'const total = 1 // so\n', 'javascript')
+    expect(new Set(drawn.map(([, colour]) => colour)).size).toBeGreaterThan(2)
+    expect(written).toEqual([])
   })
 })
 

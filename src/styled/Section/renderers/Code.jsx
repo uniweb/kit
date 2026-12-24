@@ -197,6 +197,37 @@ function injectThemePairCSS() {
 }
 
 /**
+ * How Shiki's patterns are written, as options for its engine.
+ *
+ * ⭐ Shiki writes them in the newest syntax the browser has, and WebKit is slow to compile a pattern that
+ * asks for the `v` flag. The first JavaScript example on a page held Safari for 0.9 s on a fast Mac, where
+ * Chrome takes 0.06 s. Written for ES2018, without that flag, it takes WebKit 0.06 s too. A pattern ES2018
+ * can't express exactly is written as before: 133 of the 21,438 in Shiki's grammars.
+ *
+ * ⛔ `strict`, or a pattern is written roughly where it can't be written exactly, and says nothing: a YAML
+ * comment with a dash or an accent in it was no comment any more.
+ *
+ * ⛔ In WebKit alone, which the HTML standard has call its vendor `Apple Computer, Inc.` Elsewhere the older
+ * syntax gains nothing, and PHP's takes Chrome four times as long. The colours are the same either way, in
+ * 231 languages, with accents, dashes, Chinese, Cyrillic and emoji mixed into each one's sample (Shiki 3.23,
+ * 2026-12-23).
+ *
+ * @param {Function} write - Shiki's `defaultJavaScriptRegexConstructor`.
+ */
+function patternOptions(write) {
+  if (!navigator.vendor?.startsWith('Apple')) return {}
+  return {
+    regexConstructor(pattern) {
+      try {
+        return write(pattern, { target: 'ES2018', accuracy: 'strict' })
+      } catch {
+        return write(pattern, { target: 'auto' })
+      }
+    },
+  }
+}
+
+/**
  * Lazy-load Shiki highlighter
  */
 async function loadShiki() {
@@ -216,7 +247,7 @@ async function loadShiki() {
       // every Oniguruma construct, so a grammar can fail to compile; that lands
       // in the same fallback a missing language does, and the block renders as
       // plaintext rather than not at all.
-      const [{ createHighlighterCore }, { createJavaScriptRegexEngine }] = await Promise.all([
+      const [{ createHighlighterCore }, { createJavaScriptRegexEngine, defaultJavaScriptRegexConstructor }] = await Promise.all([
         import('shiki/core'),
         import('shiki/engine/javascript'),
       ])
@@ -229,7 +260,7 @@ async function loadShiki() {
       shikiInstance = await createHighlighterCore({
         themes: [await loadThemeByName(DEFAULT_THEME)],
         langs: [],
-        engine: createJavaScriptRegexEngine(),
+        engine: createJavaScriptRegexEngine(patternOptions(defaultJavaScriptRegexConstructor)),
       })
 
       return shikiInstance
