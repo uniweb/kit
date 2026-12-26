@@ -145,6 +145,19 @@ export function createSearchClient(website, options = {}) {
     ...providerOptions
   } = options
 
+  // ⭐ An entity's result is called what the page about it is: the foundation names it here, in the
+  // browser (`Website#entityTitle`), from the entity's own fields, which a result carries as `item`.
+  // What answered the search may have had no foundation to ask, as a host's worker or a backend has
+  // none, and a type whose title is made of several fields came back with none. With a core that lacks
+  // the method, a result keeps the title it came with.
+  const titled = (answer) => ({
+    ...answer,
+    results: answer.results.map((result) => {
+      const title = result.item && website.entityTitle?.(result.item, result.group)
+      return title && title !== result.title ? { ...result, title, pageTitle: title } : result
+    }),
+  })
+
   const searchConfig = website.getSearchConfig?.() || {}
 
   // Where search is answered: the host's `services.search` when it offers it,
@@ -422,10 +435,10 @@ export function createSearchClient(website, options = {}) {
       const keep = version.hasVersions ? version.holds : undefined
       const opts = { limit, type, route, signal, keep }
       const ask = async (provider) => {
-        const answer = keptTo(keep, normalizeQueryResult(await provider.query(trimmed, opts)))
+        const answer = titled(keptTo(keep, normalizeQueryResult(await provider.query(trimmed, opts))))
         if (answer.results.length || !version.isOlderVersion) return answer
         const latest = { ...opts, keep: version.isInLatest }
-        return keptTo(version.isInLatest, normalizeQueryResult(await provider.query(trimmed, latest)))
+        return titled(keptTo(version.isInLatest, normalizeQueryResult(await provider.query(trimmed, latest))))
       }
 
       try {
