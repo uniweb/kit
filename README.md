@@ -380,11 +380,9 @@ function ThemedComponent({ block }) {
 
 ## Search
 
-Full-text search powered by Fuse.js. Requires `fuse.js` as a peer dependency in your foundation.
-
-```bash
-npm install fuse.js
-```
+Full-text search, with nothing to install. A site's own index is ranked in the browser, by an engine
+loaded the first time someone searches; where the site's host answers search, the host is asked instead.
+A component is written once against both.
 
 ### useSearch
 
@@ -462,10 +460,7 @@ Low-level search client for advanced use.
 ```jsx
 import { createSearchClient } from '@uniweb/kit'
 
-const client = createSearchClient(website, {
-  fuseOptions: { threshold: 0.3 },
-  defaultLimit: 10
-})
+const client = createSearchClient(website, { defaultLimit: 10 })
 
 // Query — returns SearchResult[]
 const results = await client.query('authentication', { limit: 5 })
