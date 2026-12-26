@@ -369,8 +369,10 @@ export function createSearchClient(website, options = {}) {
      * @param {string} query - Search query
      * @param {Object} queryOptions - Query options
      * @param {number} [queryOptions.limit] - Maximum results
-     * @param {string} [queryOptions.type] - Filter by type ('page' or 'section')
-     * @param {string} [queryOptions.route] - Filter by route prefix
+     * @param {string} [queryOptions.schema] - Only records of one entity type, named as a
+     *   foundation names it elsewhere: `'@/person'`, `'@std/article'`
+     * @param {string} [queryOptions.route] - Only one page and what is under it: `'/docs'`
+     * @param {string} [queryOptions.type] - Only one kind of result: 'page', 'section' or 'record'
      * @param {AbortSignal} [queryOptions.signal] - Cancel an in-flight query
      * @returns {Promise<Array>} Search results
      */
@@ -401,7 +403,7 @@ export function createSearchClient(website, options = {}) {
      * @returns {Promise<{results: Array, total: number|null}>}
      */
     async queryWithTotal(query, queryOptions = {}) {
-      const { limit = defaultLimit, type, route, signal } = queryOptions
+      const { limit = defaultLimit, schema, type, route, signal } = queryOptions
 
       const trimmed = query?.trim()
       if (!trimmed) return { results: [], total: 0 }
@@ -433,7 +435,7 @@ export function createSearchClient(website, options = {}) {
       // and a reader looking for something added since is better off finding it.
       const version = readVersion(website, website.activePage?.route)
       const keep = version.hasVersions ? version.holds : undefined
-      const opts = { limit, type, route, signal, keep }
+      const opts = { limit, schema, type, route, signal, keep }
       const ask = async (provider) => {
         const answer = titled(keptTo(keep, normalizeQueryResult(await provider.query(trimmed, opts))))
         if (answer.results.length || !version.isOlderVersion) return answer

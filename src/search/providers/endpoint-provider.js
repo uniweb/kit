@@ -16,6 +16,7 @@
 import { emptyResult } from '@uniweb/projections/search/result'
 import { resolveServiceUrl } from '../../utils/services.js'
 import { ownRoutes } from '../own-route.js'
+import { narrowing } from '../narrow.js'
 
 /**
  * Resolve a declared endpoint against the site's base path.
@@ -126,7 +127,7 @@ export function createEndpointProvider(website, options = {}) {
   const { endpoint } = options
 
   return {
-    async query(text, { limit = 10, type, route, keep, signal } = {}) {
+    async query(text, { limit = 10, signal, ...options } = {}) {
       // ⛔ No declared target, nowhere to go. With no default endpoint (see
       // `resolveEndpointUrl`) an empty resolution would otherwise become a
       // request to the site's own root, which answers HTML and parses as no
@@ -138,6 +139,9 @@ export function createEndpointProvider(website, options = {}) {
             'or let the host offer the service.'
         )
       }
+      const { findsNothing, asked, holds } = narrowing(website, options)
+      if (findsNothing) return { results: [], total: 0 }
+
       const url = new URL(
         resolved,
         // A base is required to parse a relative path; in a non-browser context
@@ -148,6 +152,8 @@ export function createEndpointProvider(website, options = {}) {
       url.searchParams.set('q', text)
       url.searchParams.set('lang', website.getActiveLocale())
       url.searchParams.set('limit', String(limit))
+      // What the search is narrowed to, said to the server too, since it cuts at `limit` first.
+      for (const [name, value] of Object.entries(asked)) url.searchParams.set(name, value)
 
       const response = await fetch(url.toString(), {
         signal,
@@ -207,20 +213,16 @@ export function createEndpointProvider(website, options = {}) {
       const own = ownRoutes(website)
       const results = extractResults(payload).map((raw) => normalize(raw, own))
 
-      // Filters are applied client-side because they are not part of the wire
-      // contract a third-party endpoint is expected to honor. A server that
-      // does support them narrows the set first; re-applying is a no-op.
-      let filtered = results
-      if (type) filtered = filtered.filter(r => r.type === type)
-      if (route) filtered = filtered.filter(r => r.route?.startsWith(route))
-      if (keep) filtered = filtered.filter(r => keep(r.route))
+      // Applied here as well, because an endpoint of a site's own isn't expected to
+      // know `schema`, `type` or `route`. One that does has looked only there, and this
+      // finds nothing to take away.
+      const filtered = results.filter(holds)
 
       // How many matched, when the endpoint says. Null when it does not, and
       // null is a real answer — see `total` in client.js.
       //
-      // ⚠️ Discarded when a local filter removed anything, because then the
-      // server counted a DIFFERENT set: it does not know about `type`/`route`,
-      // so its number describes matches we just narrowed away. Reporting it
+      // ⚠️ Discarded when that removed anything, because then the server counted a
+      // DIFFERENT set: its number describes matches we just narrowed away. Reporting it
       // would render "showing 3 of 47" beside a filter that produced the 3 —
       // a number that is not wrong about anything the reader can see, which is
       // the worst kind. We cannot recompute it either: what arrived was already

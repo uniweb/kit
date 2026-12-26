@@ -38,6 +38,7 @@
  */
 
 import { ownRoutes } from '../own-route.js'
+import { narrowing } from '../narrow.js'
 
 // In-memory caches, keyed by index URL. Module-scope is correct here: this
 // only ever runs in one browser tab, unlike the edge's per-PoP isolates.
@@ -289,25 +290,18 @@ export function createIndexProvider(website, options = {}) {
   }
 
   return {
-    async query(text, { limit = 10, type, route, keep } = {}) {
+    async query(text, { limit = 10, ...options } = {}) {
+      const { findsNothing, holds } = narrowing(website, options)
+      if (findsNothing) return { results: [], total: 0 }
+
       const { engine, entries, structure } = await getEngine()
 
-      // ⛔ RANK FIRST, FILTER SECOND, AND DO NOT PASS `limit` DOWN. `type`, `route`
-      // and `keep` are applied here, so a limit applied inside the engine would cut
-      // the ranking before this filter sees it, and a filtered search would come
-      // back short of results that exist.
+      // ⛔ RANK FIRST, FILTER SECOND, AND DO NOT PASS `limit` DOWN. What the search is
+      // narrowed to is applied here (`../narrow.js`), so a limit applied inside the
+      // engine would cut the ranking before this filter sees it, and a narrowed search
+      // would come back short of results that exist.
       const ranked = engine.rankSearchEntries(structure, text, entries)
-      let results = ranked.hits.map((h) => ({ item: entries[h.doc] }))
-
-      if (type) {
-        results = results.filter(({ item }) => item.type === type)
-      }
-      if (route) {
-        results = results.filter(({ item }) => item.route?.startsWith(route))
-      }
-      if (keep) {
-        results = results.filter(({ item }) => keep(item.route))
-      }
+      const results = ranked.hits.map((h) => entries[h.doc]).filter(holds)
 
       // ⭐ NO LITERAL TIER. There was one, sorting pages that contain the words
       // above the scorer's near-misses, because Fuse rated an approximate match
@@ -330,7 +324,7 @@ export function createIndexProvider(website, options = {}) {
       // nothing, and a record's `group` and `item` never reached its result.
       const page = results
         .slice(0, limit)
-        .map(({ item }) => engine.searchResult(item, { terms: ranked.terms }))
+        .map((entry) => engine.searchResult(entry, { terms: ranked.terms }))
 
       return { results: page, total }
     },

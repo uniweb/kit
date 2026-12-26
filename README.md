@@ -465,6 +465,10 @@ const client = createSearchClient(website, { defaultLimit: 10 })
 // Query — returns SearchResult[]
 const results = await client.query('authentication', { limit: 5 })
 
+// Only the records of one type, named as your foundation names it elsewhere. Also
+// `route: '/docs'`, one page and what is under it, and `type: 'page'`.
+const people = await client.query('ada', { schema: '@/person' })
+
 // Same query, plus how many matched before `limit` — the 47 in "showing 10 of 47".
 // `total` is null when the active provider cannot say (a deployment fact, not an
 // error): the local index always knows it; an endpoint knows it only if it

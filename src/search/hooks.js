@@ -58,7 +58,8 @@ export function useSearch(website, options = {}) {
   }, [])
 
   /**
-   * Execute a search query
+   * Execute a search query. `queryOptions` are `createSearchClient`'s: `limit`, and what to narrow
+   * the search to, such as the records of one entity type (`{ schema: '@/person' }`).
    */
   const query = useCallback(async (searchQuery, queryOptions = {}) => {
     const trimmed = searchQuery?.trim() || ''
