@@ -55,8 +55,8 @@ describe('the index provider shapes results with the engine', () => {
 // back without it. The browser holds the foundation, and a result carries the entity's fields.
 describe('a result for an entity is called what the page about it is', () => {
   // What a foundation's build writes into its entry for a type whose schema gives a title.
-  const joined = (...fields) => (entity) => fields.map((field) => entity[field]).filter(Boolean).join(' ')
-  const foundation = { default: { titles: { '@/person': joined('first', 'last'), '@/course': joined('id', 'topic'), '@/report': joined('code', 'headline') } } }
+  const joined = (...fields) => (entity) => ({ title: fields.map((field) => entity[field]).filter(Boolean).join(' ') })
+  const foundation = { default: { previews: { '@/person': joined('first', 'last'), '@/course': joined('id', 'topic'), '@/report': joined('code', 'headline') } } }
   const queries = { people: { schema: '@/person' }, courses: { schema: '@/course' }, reports: { schema: '@/report' }, news: { schema: '@/article' } }
 
   /** What a visitor is shown for these results, on a real site whose search answers with them. */
@@ -66,8 +66,8 @@ describe('a result for an entity is called what the page about it is', () => {
   }
   /** A record's result as an index makes it: with its type's title, or, where no foundation was at hand, without. */
   const result = (query, record, { named = false } = {}) => {
-    const title = foundation.default.titles[queries[query].schema]
-    const [entry] = generateRecordSearchIndex(query, { pattern: `/${query}/:slug` }, [named ? { ...record, $title: title(record) } : record], 'en').entries
+    const preview = foundation.default.previews[queries[query].schema]
+    const [entry] = generateRecordSearchIndex(query, { pattern: `/${query}/:slug` }, [named ? { ...record, $title: preview(record).title } : record], 'en').entries
     return { ...entry, pageTitle: entry.title }
   }
   const twice = (title) => [title, title]

@@ -146,7 +146,7 @@ export function createSearchClient(website, options = {}) {
   } = options
 
   // ⭐ An entity's result is called what the page about it is: the foundation names it here, in the
-  // browser (`Website#entityTitle`), from the entity's own fields, which a result carries as `item`.
+  // browser (`Website#entityPreview`), from the entity's own fields, which a result carries as `item`.
   // What answered the search may have had no foundation to ask, as a host's worker or a backend has
   // none, and called the entity by its file's name, by one field of several, or nothing.
   //
@@ -158,7 +158,7 @@ export function createSearchClient(website, options = {}) {
   const titled = (answer) => ({
     ...answer,
     results: answer.results.map((result) => {
-      const title = result.item && website.entityTitle?.(result.item, result.group)
+      const title = result.item && website.entityPreview?.(result.item, result.group)?.title
       const said = String(result.title ?? '').split(' ')
       return title && !title.split(' ').every((word) => said.includes(word)) ? { ...result, title, pageTitle: title } : result
     }),
