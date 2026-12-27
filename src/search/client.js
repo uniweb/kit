@@ -148,13 +148,19 @@ export function createSearchClient(website, options = {}) {
   // ⭐ An entity's result is called what the page about it is: the foundation names it here, in the
   // browser (`Website#entityTitle`), from the entity's own fields, which a result carries as `item`.
   // What answered the search may have had no foundation to ask, as a host's worker or a backend has
-  // none, and a type whose title is made of several fields came back with none. With a core that lacks
-  // the method, a result keeps the title it came with.
+  // none, and called the entity by its file's name, by one field of several, or nothing.
+  //
+  // ⭐ A title that already says all of it stays: whoever gave it had the entity whole, while an index's
+  // `item` leaves out a long field and a few names of ours (`pickDisplayFields`, @uniweb/projections).
+  // ⛔ In kit 1.8.16 the title made here always won, so "BIO-101 Cells" was shown as "Cells" where the
+  // course's code was its `id`; and a type that says nothing was named by its `name`, over the title a
+  // foundation's own search had given. With a core that lacks the method, every result keeps its title.
   const titled = (answer) => ({
     ...answer,
     results: answer.results.map((result) => {
       const title = result.item && website.entityTitle?.(result.item, result.group)
-      return title && title !== result.title ? { ...result, title, pageTitle: title } : result
+      const said = String(result.title ?? '').split(' ')
+      return title && !title.split(' ').every((word) => said.includes(word)) ? { ...result, title, pageTitle: title } : result
     }),
   })
 

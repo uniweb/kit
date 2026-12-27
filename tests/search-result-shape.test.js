@@ -9,6 +9,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createIndexProvider, clearSearchCache } from '../src/search/providers/index-provider.js'
 import { createSearchClient } from '../src/search/client.js'
+import { Website } from '@uniweb/core'
+import { generateRecordSearchIndex } from '@uniweb/projections'
 
 const ENTRIES = [
   { id: 'page:/menu', type: 'page', route: '/menu', title: 'Menu', content: 'Le café est ouvert tous les jours.' },
@@ -49,29 +51,64 @@ describe('the index provider shapes results with the engine', () => {
   })
 })
 
-// What answered a search may hold no foundation, so an entity whose title is made of several fields
-// comes back with none. The browser holds the foundation, and a result carries the entity's fields.
+// What answered a search may hold no foundation, so an entity whose title is made of several fields comes
+// back without it. The browser holds the foundation, and a result carries the entity's fields.
 describe('a result for an entity is called what the page about it is', () => {
-  const HITS = [
-    { type: 'record', group: 'people', route: '/people/u1', title: '', pageTitle: '', item: { first: 'Alice', last: 'Tremblay' } },
-    { type: 'record', group: 'news', route: '/news/thaw', title: 'Spring thaw', pageTitle: 'Spring thaw', item: { title: 'Spring thaw' } },
-    { type: 'page', route: '/about', title: 'About', pageTitle: 'About' },
-  ]
-  const transports = { mine: { query: async () => HITS } }
-  const site = (more) => ({ isSearchEnabled: () => true, ...more })
-  const titles = async (more) => (await createSearchClient(site(more), { provider: 'mine', transports }).query('a')).map((r) => [r.title, r.pageTitle])
+  // What a foundation's build writes into its entry for a type whose schema gives a title.
+  const joined = (...fields) => (entity) => fields.map((field) => entity[field]).filter(Boolean).join(' ')
+  const foundation = { default: { titles: { '@/person': joined('first', 'last'), '@/course': joined('id', 'topic'), '@/report': joined('code', 'headline') } } }
+  const queries = { people: { schema: '@/person' }, courses: { schema: '@/course' }, reports: { schema: '@/report' }, news: { schema: '@/article' } }
 
-  it('by the site\u2019s own rule, from the fields the result carries and the query they came from', async () => {
-    const entityTitle = vi.fn((item, group) => (group === 'people' ? `${item.first} ${item.last}` : item.title))
-    expect(await titles({ entityTitle })).toEqual([['Alice Tremblay', 'Alice Tremblay'], ['Spring thaw', 'Spring thaw'], ['About', 'About']])
-    expect(entityTitle.mock.calls.map(([, group]) => group)).toEqual(['people', 'news'])
-    // a provider's own objects are never written to
-    expect(HITS[0].title).toBe('')
+  /** What a visitor is shown for these results, on a real site whose search answers with them. */
+  async function shown(results, { site = new Website({ content: { config: { queries }, pages: [] }, foundation }) } = {}) {
+    const search = createSearchClient(site, { provider: 'mine', transports: { mine: { query: async () => results } } })
+    return (await search.query('a')).map((r) => [r.title, r.pageTitle])
+  }
+  /** A record's result as an index makes it: with its type's title, or, where no foundation was at hand, without. */
+  const result = (query, record, { named = false } = {}) => {
+    const title = foundation.default.titles[queries[query].schema]
+    const [entry] = generateRecordSearchIndex(query, { pattern: `/${query}/:slug` }, [named ? { ...record, $title: title(record) } : record], 'en').entries
+    return { ...entry, pageTitle: entry.title }
+  }
+  const twice = (title) => [title, title]
+
+  it('⭐ by its type, whatever the search called it: nothing, its file’s name, or one field', async () => {
+    const alice = { first: 'Alice', last: 'Tremblay' }
+    const hits = [
+      { ...result('people', { $name: 'x', ...alice }), title: '', pageTitle: '' },
+      result('people', { $name: 'alice', ...alice }),
+      result('people', { $name: 'alice', ...alice, title: 'Professor' }),
+    ]
+    expect(hits.map((hit) => hit.title)).toEqual(['', 'alice', 'Professor'])
+    expect(await shown(hits)).toEqual([twice('Alice Tremblay'), twice('Alice Tremblay'), twice('Alice Tremblay')])
+    expect(hits[0].title).toBe('') // a provider's own objects are never written to
   })
 
-  it('CONTROL \u2014 with an older core, or nothing to call it, it keeps the title it came with', async () => {
-    const before = [['', ''], ['Spring thaw', 'Spring thaw'], ['About', 'About']]
-    expect(await titles({})).toEqual(before)
-    expect(await titles({ entityTitle: () => undefined })).toEqual(before)
+  // ⛔ In kit 1.8.16 the visitor was shown "Cells" and "P-7": a result's `item` leaves out a field named
+  // `id`, and one over 200 characters.
+  it('⛔ a title made from the whole record stays, where the result carries a part of it', async () => {
+    const headline = 'What a river remembers '.repeat(13).trim()
+    const hits = [
+      result('courses', { $name: 'cells', id: 'BIO-101', topic: 'Cells' }, { named: true }),
+      result('reports', { $name: 'p7', code: 'P-7', headline }, { named: true }),
+    ]
+    expect(hits.map((hit) => hit.item)).toEqual([{ topic: 'Cells' }, { code: 'P-7' }])
+    expect(await shown(hits)).toEqual([twice('BIO-101 Cells'), twice(`P-7 ${headline}`)])
+    // By whole words: "Li" is no part of "Lisbon".
+    const li = { ...result('people', { $name: 'x', first: 'Li' }), title: 'Lisbon' }
+    expect(await shown([li])).toEqual([twice('Li')])
+  })
+
+  // ⛔ In kit 1.8.16 this one was shown as "setup.md".
+  it('⛔ a type that says nothing leaves the title the search gave, a foundation’s own search included', async () => {
+    const own = { type: 'record', group: 'files', route: '/docs/setup', title: 'Setting up your account', pageTitle: 'Setting up your account', item: { name: 'setup.md' } }
+    const page = { type: 'page', route: '/about', title: 'About', pageTitle: 'About' }
+    const article = result('news', { $name: 'thaw', title: 'Spring thaw' })
+    expect(await shown([own, page, article])).toEqual([twice(own.title), twice('About'), twice('Spring thaw')])
+  })
+
+  it('CONTROL — with a core that lacks the method, each keeps the title it came with', async () => {
+    const hit = result('people', { $name: 'alice', first: 'Alice', last: 'Tremblay' })
+    expect(await shown([hit], { site: { isSearchEnabled: () => true } })).toEqual([twice('alice')])
   })
 })
