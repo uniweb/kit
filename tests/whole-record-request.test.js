@@ -191,8 +191,18 @@ describe('the handle on a live record is `$name`', () => {
     expect(request.narrow).toEqual({ match: { $name: 'ada' } })
     expect(request.where).toBeUndefined()
   })
-  it('CONTROL — a record with no $name is skipped — a `slug` field is not its handle', () => {
-    expect(withDoor(() => buildDetailRequest({ $uuid: 'u1', slug: 'x' }, 'articles'))).toBeNull()
-    expect(withDoor(() => buildDetailRequest({ $uuid: 'u1', title: 'x' }, 'articles'))).toBeNull()
+  // ⛔ Until 2026-12-27 a record with no `$name` was skipped, so the card a list held came back as if it
+  // were the whole record. A record in no folder of the site's has none, and the service knows it by its
+  // identity, as a `[uuid]` page does.
+  it('a record with no $name is asked for by its $uuid — never by a `slug` field, which is not its handle', () => {
+    const request = withDoor(() => buildDetailRequest({ $uuid: 'u1', slug: 'x' }, 'articles'))
+    expect(request).toMatchObject({ ask: '/_records/_query/en', whole: true, narrow: { match: { $uuid: 'u1' } } })
+    expect(request.dynamicContext).toEqual({ paramName: 'uuid', paramValue: 'u1' })
+  })
+  it('CONTROL — with neither, there is nothing to ask for it by', () => {
+    expect(withDoor(() => buildDetailRequest({ slug: 'x', title: 'x' }, 'articles'))).toBeNull()
+  })
+  it('a site with no records service has no request by identity: its record files are named by $name', () => {
+    expect(withConfig({ queries: { articles: {} } }, () => buildDetailRequest({ $uuid: 'u1', title: 'x' }, 'articles'))).toBeNull()
   })
 })

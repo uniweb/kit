@@ -30,24 +30,19 @@ export function useCacheEntry(request) {
   const website = getUniweb()?.activeWebsite ?? null
   const key = request && website ? deriveCacheKey(request) : null
 
-  const [entry, setEntry] = useState(() =>
-    key ? website.dataStore.get(key) : null,
-  )
+  // Kept with its key, as `useFetched` keeps what it knows: the render a request changes in reads
+  // its own entry, never the one before it.
+  const [known, setKnown] = useState(null)
 
   useEffect(() => {
-    if (!key || !website) {
-      setEntry(null)
-      return undefined
-    }
-
-    setEntry(website.dataStore.get(key))
-    const unsubscribe = website.dataStore.subscribe(key, () => {
-      setEntry(website.dataStore.get(key))
-    })
-    return unsubscribe
+    if (!key || !website) return undefined
+    const read = () => setKnown({ key, entry: website.dataStore.get(key) })
+    read()
+    return website.dataStore.subscribe(key, read)
   }, [key, website])
 
-  return entry
+  if (known?.key === key) return known.entry
+  return key ? website.dataStore.get(key) : null
 }
 
 export default useCacheEntry

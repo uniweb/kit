@@ -21,8 +21,8 @@
  * a hover-card preview, a modal that opens an article body, a related-items
  * strip that wants summaries everywhere except the one being highlighted.
  *
- * Returns `{ data, error, loading }` like `useFetched`. Shares the same
- * cache. Pass null/undefined to skip without subscribing.
+ * Returns `{ data, error, loading }` like `useFetched`, `data` being the record. Shares the
+ * same cache. Pass null/undefined to skip without subscribing.
  *
  * @example
  * function ArticleCard({ article }) {
@@ -71,7 +71,11 @@ export function useWholeRecord(record, options = {}) {
   if (record && query && !request) {
     return { data: record, error: null, loading: false }
   }
-  return result
+  // ⭐ ONE RECORD, WHATEVER THE SOURCE ANSWERS. A per-record file is the record; the records
+  // service answers every question with a list, here of one, or of none when its query no longer
+  // holds the record. ⛔ Until 2026-12-27 that list was returned as it came, so on a hosted site
+  // `data.body` was undefined and a preview showed nothing.
+  return Array.isArray(result.data) ? { ...result, data: result.data[0] ?? null } : result
 }
 
 /**
@@ -106,18 +110,6 @@ export function buildDetailRequest(record, query, { param = null } = {}) {
   const website = getUniweb()?.activeWebsite
   const config = website?.config
 
-  // ⛔ THE PARAM IS THE SITE'S, NOT THIS HOOK'S. It hardcoded `slug` until
-  // 2026-09-04, so on a site routing `[id]` a hover card addressed a record by a
-  // field the page it links to never uses (open-work U5). The order: the
-  // caller's explicit `param`, else the param of the page that shows one record of
-  // this query — the page the record's `$route` links to, and the field
-  // `entity-store` matches on — else `slug`, the file lane's per-record key and the
-  // documented default.
-  const paramName = param || website?.recordPageFor?.(query)?.paramName || 'slug'
-  // The field the query binds its page's URL segment to, when it binds one — else `$name`.
-  const paramValue = routeParamValue(record, paramName, routeFieldOf(config?.queries?.[query]))
-  if (paramValue === undefined || paramValue === null || paramValue === '') return null
-
   // One synthetic source, resolved by the shared rule — same inputs the
   // EntityStore passes, so the hook cannot disagree with the page it sits on.
   const resolved = resolveFetchConfigs([{ query, as: query }], {
@@ -129,10 +121,31 @@ export function buildDetailRequest(record, query, { param = null } = {}) {
 
   if (!resolved) return null
 
+  // ⛔ THE PARAM IS THE SITE'S, NOT THIS HOOK'S. It hardcoded `slug` until
+  // 2026-09-04, so on a site routing `[id]` a hover card addressed a record by a
+  // field the page it links to never uses (open-work U5). The order: the
+  // caller's explicit `param`, else the param of the page that shows one record of
+  // this query — the page the record's `$route` links to, and the field
+  // `entity-store` matches on — else `slug`, the file lane's per-record key and the
+  // documented default.
+  let paramName = param || website?.recordPageFor?.(query)?.paramName || 'slug'
+  // The field the query binds its page's URL segment to, when it binds one — else `$name`.
+  let paramValue = routeParamValue(record, paramName, routeFieldOf(config?.queries?.[query]))
+  // ⭐ A record in no folder of the site's has no `$name`, and the records service finds it by its
+  // identity. ⛔ Until 2026-12-27 it was never asked for, and the card came back as if it were the
+  // whole record.
+  if (isMissing(paramValue) && resolved.ask) {
+    paramName = 'uuid'
+    paramValue = record.$uuid
+  }
+  if (isMissing(paramValue)) return null
+
   // The record is in hand, so `{slug}` in a per-record file pattern resolves to
   // ITS slug whatever the route's param is; `{param}` means a host-written
   // record pattern resolves too.
   return buildDetailConfig(resolved, { paramName, paramValue: String(paramValue), record })
 }
+
+const isMissing = (value) => value === undefined || value === null || value === ''
 
 export default useWholeRecord

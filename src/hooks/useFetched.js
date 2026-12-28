@@ -40,6 +40,13 @@ function errorState(error, data = null) {
   return { data, error, loading: false }
 }
 
+/** What there is to say of a request before anything has been asked for it. */
+function startOf(website, key) {
+  if (!key) return emptyState()
+  const held = website.dataStore.get(key)
+  return held ? readyState(held.data) : loadingState()
+}
+
 /**
  * @param {Object|null} request - A fetch request spec (path / url / schema / ...).
  *   Pass null/undefined to skip — the hook returns `{ data: null, error: null,
@@ -53,26 +60,22 @@ export function useFetched(request) {
   // changes that don't affect the key don't re-run the effect.
   const key = request && website ? deriveCacheKey(request) : null
 
-  // Synchronous hit on first render.
-  const initial = key ? website.dataStore.get(key) : null
-  const [state, setState] = useState(() =>
-    initial ? readyState(initial.data) : (key ? loadingState() : emptyState()),
-  )
+  // ⭐ WHAT IS KNOWN IS KNOWN OF ONE REQUEST, so it is kept with its key. On the render a request
+  // appears or changes, nothing is known of it yet but what the cache holds, which is a synchronous
+  // hit, or that it is loading. ⛔ Until 2026-12-27 that render answered with the state before it:
+  // `loading: false` and `data: null` for a card just opened, which threw in a component written as
+  // the docs say (`loading ? <Spinner /> : <Body html={data.body} />`), or the record before it
+  // under the next one's name.
+  const [known, setKnown] = useState(null)
+  const state = known?.key === key ? known.state : startOf(website, key)
 
   useEffect(() => {
-    if (!key || !website) {
-      setState(emptyState())
-      return undefined
-    }
+    if (!key || !website) return undefined
+    const setState = (next) => setKnown({ key, state: next })
 
-    // Re-check cache after mount: the key may have changed between
-    // render and effect, or a parallel Layer-1 fetch may have landed.
-    const cached = website.dataStore.get(key)
-    if (cached) {
-      setState(readyState(cached.data))
-    } else {
-      setState(loadingState())
-    }
+    // Re-check cache after mount: a parallel Layer-1 fetch may have landed
+    // between render and effect.
+    setState(startOf(website, key))
 
     // Subscribe first so a concurrent Layer-1 fetch's cache write
     // wakes this hook even if our own dispatch is still in flight.
