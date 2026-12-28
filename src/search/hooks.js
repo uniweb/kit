@@ -71,8 +71,10 @@ export function useSearch(website, options = {}) {
       timeoutRef.current = null
     }
 
-    // Empty query - clear results immediately
+    // Empty query - clear results immediately, and let go of an answer still on its way: it would
+    // otherwise land under a box that holds nothing.
     if (!trimmed) {
+      pendingRef.current = null
       setResults([])
       setTotal(0)
       setIsLoading(false)
@@ -103,7 +105,7 @@ export function useSearch(website, options = {}) {
         setError(null)
 
         try {
-          const { results: searchResults, total: matchTotal } =
+          const { results: searchResults, total: matchTotal, error: failed = null } =
             await client.queryWithTotal(trimmed, queryOptions)
 
           // Skip if a newer search was started
@@ -114,6 +116,7 @@ export function useSearch(website, options = {}) {
 
           setResults(searchResults)
           setTotal(matchTotal)
+          setError(failed)
           setIsLoading(false)
           // Resolves with the ARRAY, unchanged — this hook's promise is a
           // published surface and the count is available as state instead.

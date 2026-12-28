@@ -387,6 +387,40 @@ describe('degradation', () => {
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('trying the local index'))
   })
 
+  /**
+   * ⛔ A HOST THAT ANSWERS SEARCH WRITES NO INDEX, so there the fallback finds nothing. It used to take
+   * the provider's place all the same, and one request that failed left search dead for the visit.
+   */
+  test('one failed request, on a host with no index, does not end search for the visit', async () => {
+    let away = true
+    const asked = []
+    vi.stubGlobal('fetch', vi.fn(async (address) => {
+      asked.push(new URL(address, 'http://localhost').pathname)
+      if (asked.at(-1) === '/search-index.json') return jsonResponse(null, false, 404)
+      return away ? jsonResponse({}, false, 503) : jsonResponse({ total: 1, results: [{ id: 'a', route: '/a' }] })
+    }))
+
+    const client = createSearchClient(makeWebsite({ services: { search: { endpoint: '/_search' } } }), { useStorage: false })
+    expect(await client.query('x')).toEqual([])
+    away = false
+    expect((await client.query('x')).map((r) => r.id)).toEqual(['a'])
+    expect(client.getProviderName()).toBe('endpoint')
+    expect(asked).toEqual(['/_search', '/search-index.json', '/_search'])
+  })
+
+  test('a search that failed says so, and one that found nothing does not', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(null, false, 503)))
+    const failed = await createSearchClient(makeWebsite({ provider: 'endpoint', endpoint: '_search' }), { useStorage: false }).queryWithTotal('x')
+    expect(failed).toMatchObject({ results: [], total: null })
+    // The provider's own failure, not the index's that stood in for it.
+    expect(failed.error.message).toBe('Search endpoint returned 503')
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ results: [], total: 0 })))
+    const none = await createSearchClient(makeWebsite({ provider: 'endpoint', endpoint: '_search' }), { useStorage: false }).queryWithTotal('x')
+    expect(none.error).toBeUndefined()
+    expect(none.total).toBe(0)
+  })
+
   test('an aborted query propagates rather than falling back', async () => {
     const abortErr = Object.assign(new Error('aborted'), { name: 'AbortError' })
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(abortErr))

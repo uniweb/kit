@@ -289,7 +289,7 @@ export function createSearchClient(website, options = {}) {
   }
 
   /**
-   * Fall back to the local index when a non-index provider fails.
+   * The local index, for a search whose provider failed.
    *
    * A site that moves off a host serving search still has an index emitted at
    * build, so this is usually a working answer rather than a consolation prize.
@@ -305,10 +305,7 @@ export function createSearchClient(website, options = {}) {
     )
     try {
       const mod = await import('./providers/index-provider.js')
-      const fallback = mod.createIndexProvider(website, providerOptions)
-      activeName = 'index'
-      providerPromise = Promise.resolve(fallback)
-      return fallback
+      return mod.createIndexProvider(website, providerOptions)
     } catch {
       return null
     }
@@ -406,7 +403,10 @@ export function createSearchClient(website, options = {}) {
      * provider reporting a count for a set we then filtered locally reports
      * null instead, precisely so the two numbers are never inconsistent.
      *
-     * @returns {Promise<{results: Array, total: number|null}>}
+     * A search that failed answers with no results and its `error`, since a search box never throws at
+     * a visitor, and "nothing found" isn't true of it.
+     *
+     * @returns {Promise<{results: Array, total: number|null, error?: Error}>}
      */
     async queryWithTotal(query, queryOptions = {}) {
       const { limit = defaultLimit, schema, type, route, signal } = queryOptions
@@ -458,13 +458,19 @@ export function createSearchClient(website, options = {}) {
         const fallback = await fallbackToIndex(err)
         if (!fallback) {
           console.warn(`[uniweb] Search failed: ${err?.message}`)
-          return { results: [], total: null }
+          return { results: [], total: null, error: err }
         }
         try {
-          return await ask(fallback)
+          const answer = await ask(fallback)
+          // ⭐ It takes the provider's place only once it has answered. A host that answers search
+          // writes no index, and until 2026-12-28 one request that failed there left every later search
+          // of the visit asking for a file that doesn't exist.
+          activeName = 'index'
+          providerPromise = Promise.resolve(fallback)
+          return answer
         } catch (fallbackErr) {
           console.warn(`[uniweb] Search fallback failed: ${fallbackErr?.message}`)
-          return { results: [], total: null }
+          return { results: [], total: null, error: err }
         }
       }
     },
