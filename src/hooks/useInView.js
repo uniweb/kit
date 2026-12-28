@@ -30,6 +30,21 @@
  * }
  *
  * @example
+ * // A list that goes on as it is scrolled. Its end is another element for each part, by its `key`, so
+ * // a part too short to fill the page asks for the next one too.
+ * function List({ website }) {
+ *   const { results, next, more } = useSearch(website)
+ *   const { ref, inView } = useInView()
+ *   useEffect(() => { if (inView) more() }, [inView])
+ *   return (
+ *     <>
+ *       {results.map((result) => <Result key={result.id} result={result} />)}
+ *       {next && <div key={results.length} ref={ref} />}
+ *     </>
+ *   )
+ * }
+ *
+ * @example
  * // Threshold for partial visibility
  * const { ref, inView } = useInView({
  *   threshold: 0.5,  // Trigger when 50% visible
@@ -98,11 +113,16 @@ export function useInView(options = {}) {
       // Store the new element
       elementRef.current = node
 
+      // Gone from the page, so in view no longer: said here, since its observer went with it. The one
+      // that takes its place is then seen to come into view, which is how a list goes on part by part.
+      if (!node) {
+        if (!triggerOnce) setInView(false)
+        return
+      }
+
       // Don't observe if:
-      // - No element
       // - SSR (no IntersectionObserver)
       // - Already triggered and triggerOnce is true
-      if (!node) return
       if (typeof IntersectionObserver === 'undefined') return
       if (triggerOnce && hasTriggered.current) return
 

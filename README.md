@@ -299,10 +299,11 @@ function FAQ({ items }) {
 Viewport intersection detection for lazy loading and animations.
 
 ```jsx
+import { useEffect, useRef } from 'react'
 import { useInView, useIsInView } from '@uniweb/kit'
 
 function AnimatedSection() {
-  const { ref, inView } = useInView({ threshold: 0.2, once: true })
+  const { ref, inView } = useInView({ threshold: 0.2, triggerOnce: true })
 
   return (
     <div ref={ref} className={inView ? 'animate-fade-in' : 'opacity-0'}>
@@ -311,10 +312,23 @@ function AnimatedSection() {
   )
 }
 
-// Simple boolean version
+// Simple boolean version, for an element that has a ref of yours
 function LazyImage({ src }) {
-  const [ref, isInView] = useIsInView()
+  const ref = useRef(null)
+  const isInView = useIsInView(ref, { triggerOnce: true })
   return <div ref={ref}>{isInView && <img src={src} />}</div>
+}
+
+// A list that goes on as it is scrolled. Its end is another element for each part, by its `key`
+function Results({ results, next, more }) {
+  const { ref, inView } = useInView()
+  useEffect(() => { if (inView) more() }, [inView])
+  return (
+    <>
+      {results.map((result) => <Result key={result.id} result={result} />)}
+      {next && <div key={results.length} ref={ref} />}
+    </>
+  )
 }
 ```
 
