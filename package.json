@@ -1,6 +1,6 @@
 {
   "name": "@uniweb/kit",
-  "version": "1.8.17",
+  "version": "1.8.18",
   "description": "Standard component library for Uniweb foundations",
   "type": "module",
   "exports": {
