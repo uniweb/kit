@@ -1,5 +1,5 @@
 /**
- * useQueryable — read the queryable-surface metadata for a named query.
+ * useQueryable — what a site lets its visitors filter a query on.
  *
  * ⛔ RENAMED FROM `useCollectionQueryable`. An earlier pass kept the old name to
  * avoid breaking foundations — but nothing is published yet, and the word was
@@ -31,9 +31,12 @@
  * vocabularies); foundations build their own controls against the
  * metadata returned here.
  *
+ * A section's own key says which query (`{ block, key }`), so a section type works on a
+ * site whatever its author called it. `useRecords` asks for what the visitor picks.
+ *
  * @example
- * function MemberFilters({ onChange }) {
- *   const queryable = useQueryable('members')
+ * function MemberFilters({ block, onChange }) {
+ *   const queryable = useQueryable({ block, key: 'members' })
  *   const [values, setValues] = useState({})
  *   if (!queryable) return null
  *   return (
@@ -55,16 +58,20 @@
  *   )
  * }
  *
- * Returns null when the collection has no `queryable:` declared.
+ * Returns null when the query has no `queryable:` declared.
  *
- * @param {string} queryName - Name of the collection to read queryable
- *   metadata for. Pass null/undefined to skip (returns null).
+ * @param {{ block: Object, key: string }|{ query: string }|string|null} from - the section and the
+ *   declared key the records come under, or the query's name. Pass null/undefined to skip
+ *   (returns null).
  * @returns {Object|null} The queryable metadata object, or null.
  */
 
 import { getUniweb } from '@uniweb/core'
+import { sectionKey } from '../utils/section-key.js'
 
-export function useQueryable(queryName) {
+export function useQueryable(from) {
+  const { block, key, query } = from && typeof from === 'object' ? from : { query: from }
+  const queryName = block || key ? sectionKey(block, key).cfg?.query : query
   if (!queryName) return null
   const website = getUniweb()?.activeWebsite
   if (!website) return null

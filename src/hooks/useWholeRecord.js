@@ -25,10 +25,10 @@
  * same cache. Pass null/undefined to skip without subscribing.
  *
  * @example
- * function ArticleCard({ article }) {
+ * function ArticleCard({ article, block }) {
  *   const [open, setOpen] = useState(false)
  *   const { data: full, loading } = useWholeRecord(open ? article : null, {
- *     query: 'articles',
+ *     block, key: 'articles',   // the section's own key: a site may call its query anything
  *   })
  *   return (
  *     <div>
@@ -43,32 +43,35 @@
 
 import { getUniweb, resolveFetchConfigs, buildDetailConfig, routeParamValue, routeFieldOf } from '@uniweb/core'
 import { useFetched } from './useFetched.js'
+import { sectionKey } from '../utils/section-key.js'
 
 /**
- * @param {Object|null} record - A record from a cascade-delivered query.
- *   Must carry the field the site routes this query's records by — `slug`
- *   unless the site's `[param]` folder or `options.param` says otherwise.
- *   Pass null/undefined to skip the fetch.
- * @param {Object} [options]
- * @param {string} options.query - The query name (e.g., 'articles').
- *   Required when record is non-null. Used to look up where the query's
- *   records live and what its per-record source is.
+ * @param {Object|null} record - A record a query delivered. Pass null/undefined to
+ *   skip the fetch.
+ * @param {Object} options - which query it came from, which says where its records
+ *   live and what its source for one of them is
+ * @param {Object} [options.block] - the section showing it, with `key`: the declared key
+ *   it came under
+ * @param {string} [options.key]
+ * @param {string} [options.query] - in their place, the query's name (e.g., 'articles')
  * @param {string} [options.param] - The record field a detail address is
  *   built on. Defaults to the param of the page that shows one record of this
  *   query (`website.recordPageFor`), else `slug`.
- * @returns {{ data: any, error: string|null, loading: boolean }}
+ * @returns {{ data: Object|null, error: string|null, loading: boolean }}
  */
 export function useWholeRecord(record, options = {}) {
-  const query = options?.query
-  const request = buildDetailRequest(record, query, { param: options?.param })
+  const { query, block, key, param } = options ?? {}
+  const ofSection = Boolean(block || key)
+  const from = ofSection ? sectionKey(block, key).cfg : null
+  const request = buildDetailRequest(record, query, { param, from })
   const result = useFetched(request)
 
-  // No separate source for one record — an external query with no `record:` — so
-  // the record the caller already holds is all there is. Returning it beats `null`,
-  // which would make every caller null-check a case that cannot fail. `useFetched`
-  // is still called above — unconditionally, as the rules of hooks require — and
-  // simply skips on a null request.
-  if (record && query && !request) {
+  // No separate source for one record — an external query with no `record:`, or an
+  // entry written in the section — so the record the caller already holds is all
+  // there is. Returning it beats `null`, which would make every caller null-check a
+  // case that cannot fail. `useFetched` is still called above — unconditionally, as
+  // the rules of hooks require — and simply skips on a null request.
+  if (record && (query || ofSection) && !request) {
     return { data: record, error: null, loading: false }
   }
   // ⭐ ONE RECORD, WHATEVER THE SOURCE ANSWERS. A per-record file is the record; the records
@@ -102,17 +105,22 @@ export function useWholeRecord(record, options = {}) {
  *
  * @param {Object|null} record
  * @param {string} query
- * @returns {{path?: string, url?: string, endpoint?: string, as: string}|null}
+ * @param {Object} [options]
+ * @param {string} [options.param] - `useWholeRecord`'s
+ * @param {Object|null} [options.from] - the fetch the record came by, resolved, in place of
+ *   `query` (`sectionKey`, `../utils/section-key.js`)
+ * @returns {{path?: string, url?: string, ask?: string, as: string}|null}
  */
-export function buildDetailRequest(record, query, { param = null } = {}) {
-  if (!record || typeof record !== 'object' || !query) return null
+export function buildDetailRequest(record, query, { param = null, from = null } = {}) {
+  const name = from ? from.query : query
+  if (!record || typeof record !== 'object' || !name) return null
 
   const website = getUniweb()?.activeWebsite
   const config = website?.config
 
   // One synthetic source, resolved by the shared rule — same inputs the
   // EntityStore passes, so the hook cannot disagree with the page it sits on.
-  const resolved = resolveFetchConfigs([{ query, as: query }], {
+  const resolved = from ?? resolveFetchConfigs([{ query, as: query }], {
     queries: config?.queries ?? null,
     services: config?.services ?? null,
     locale: website?.getActiveLocale?.() ?? null,
@@ -128,9 +136,9 @@ export function buildDetailRequest(record, query, { param = null } = {}) {
   // this query — the page the record's `$route` links to, and the field
   // `entity-store` matches on — else `slug`, the file lane's per-record key and the
   // documented default.
-  let paramName = param || website?.recordPageFor?.(query)?.paramName || 'slug'
+  let paramName = param || website?.recordPageFor?.(name)?.paramName || 'slug'
   // The field the query binds its page's URL segment to, when it binds one — else `$name`.
-  let paramValue = routeParamValue(record, paramName, routeFieldOf(config?.queries?.[query]))
+  let paramValue = routeParamValue(record, paramName, routeFieldOf(config?.queries?.[name]))
   // ⭐ A record in no folder of the site's has no `$name`, and the records service finds it by its
   // identity. ⛔ Until 2026-12-27 it was never asked for, and the card came back as if it were the
   // whole record.

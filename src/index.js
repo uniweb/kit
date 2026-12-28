@@ -71,6 +71,8 @@ export {
   useCacheEntry,
   useWholeRecord,
   useQueryable,
+  // A section's records, narrowed by what its visitor chooses, and past the first page.
+  useRecords,
   useRouting,
   useActiveRoute,
   useSubroute,
