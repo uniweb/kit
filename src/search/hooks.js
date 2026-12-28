@@ -125,6 +125,11 @@ export function useSearch(website, options = {}) {
       return kept.results
     }
 
+    // With nothing drawn, they are being looked for from now, not from when the typing pauses: a box
+    // said "no results" of each word for as long as it was typed. Results that are drawn stand until
+    // the search itself, since a box may hide them while it is loading.
+    if (!listRef.current?.results.length) setIsLoading(true)
+
     // Debounce the actual search
     return new Promise((resolve) => {
       timeoutRef.current = setTimeout(async () => {

@@ -48,14 +48,24 @@ function Box({ website }) {
   return null
 }
 
-/** Types, and waits past the pause that a word being typed is given. */
+/** Waits for what the server has to have been sent, however long a busy computer takes to load a provider. */
+const until = async (sent, what) => {
+  for (let i = 0; !sent(); i++) {
+    if (i === 400) throw new Error(`the server was never sent ${what}`)
+    await pause(5)
+  }
+}
+/** Types, and waits past the pause that a word being typed is given, until the server is asked. */
 const type = async (text, options) => {
+  const before = hosted.asked.length
   act(() => { got.query(text, options) })
   await pause(20)
+  if (text) await until(() => hosted.asked.length > before, `“${text}”`)
 }
-/** Lets every request out by now be answered. */
+/** Lets every request out by now be answered. There has to be one. */
 const answer = async () => {
   await pause()
+  await until(() => hosted.waiting.length, 'anything')
   for (const land of hosted.waiting.splice(0)) land()
   await pause()
 }
@@ -78,6 +88,30 @@ describe('an answer and the box it lands in', () => {
     expect(got.isLoading).toBe(true)
     await answer()
     expect([got.isLoading, got.results.length, got.total, got.error]).toEqual([false, 10, 45, null])
+  })
+
+  it('⭐ with nothing drawn, words are being looked for from their first letter', async () => {
+    // Else the box says "no results" of each word for as long as it is typed.
+    act(() => { got.query('g') })
+    expect([got.isLoading, hosted.asked.length]).toEqual([true, 0])
+    act(() => { got.query('nobody') })
+    await pause(20)
+    await answer()
+    expect([got.isLoading, got.results.length]).toEqual([false, 0])
+
+    act(() => { got.query('nobody a') })
+    expect(got.isLoading).toBe(true)
+    act(() => { got.query('') })
+    expect(got.isLoading).toBe(false)
+  })
+
+  it('while results are drawn, only once the server is asked: some boxes hide them meanwhile', async () => {
+    await type('glacier')
+    await answer()
+    act(() => { got.query('glaciers') })
+    expect([got.isLoading, got.results.length]).toEqual([false, 10])
+    await pause(20)
+    expect([got.isLoading, got.results.length]).toEqual([true, 10])
   })
 
   it('⭐ an answer on its way when the box is emptied is not drawn', async () => {
@@ -129,7 +163,9 @@ describe('the results after the first ones', () => {
 
     await more()
     expect([drawn(), got.next]).toEqual([upTo(45), null])
-    await more()
+    // After the last there is nothing to ask for.
+    act(() => { got.more() })
+    await pause(20)
     expect(hosted.asked.map(({ limit, offset }) => [limit, offset])).toEqual([['20', undefined], ['20', '20'], ['20', '40']])
   })
 
