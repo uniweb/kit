@@ -56,6 +56,9 @@ export function resolveEndpointUrl(endpoint, basePath = '') {
   return resolveServiceUrl(endpoint, basePath)
 }
 
+/** How many are asked for to make up for what was left out: as many as a host gives at once. */
+const LONGER_PART = 50
+
 /**
  * Pull the result array out of a response envelope.
  *
@@ -116,6 +119,73 @@ function normalize(raw, own) {
 }
 
 /**
+ * Part of the server's own list: `size` results of it from `from` on.
+ *
+ * @param {URL} address - the endpoint's, with the words, the language and what the search is narrowed to
+ * @returns {Promise<{ from: number, found: Object[], total: number|null, next: number|null }>} `next`:
+ *   where the list goes on, or null where the server says nothing of it
+ */
+async function askServer(address, { from, size, signal, own }) {
+  const url = new URL(address)
+  url.searchParams.set('limit', String(size))
+  // The first part is asked for as it is of a server that knows no other.
+  if (from) url.searchParams.set('offset', String(from))
+
+  const response = await fetch(url.toString(), {
+    signal,
+    headers: { Accept: 'application/json' }
+  })
+
+  if (!response.ok) {
+    // ⛔ A HOST'S DECLINE TEXT IS A DIAGNOSTIC, NEVER VISITOR COPY.
+    //
+    // This block used to argue the opposite — that an endpoint "explains
+    // why, in words meant for a visitor", so kit should carry that sentence
+    // up for a foundation to render. That is wrong, and it was ruled
+    // against on 2026-08-25: a control for a service the site does not have
+    // must not be DRAWN in the first place, so there is no place for an
+    // apology and nothing for a visitor to read. A site with no search is
+    // not broken; it simply has no search, the same way it has no contact
+    // form when submissions are not enabled.
+    //
+    // Two reasons it cannot be visitor copy even if one wanted it to be:
+    // it reports the operator's provisioning state to the public, and it
+    // arrives in one language from a service layer, bypassing the site's
+    // localization entirely. Any text a visitor reads is site content.
+    //
+    // ⇒ The message is kept because a developer reading a console needs
+    // more than "403". `isEnabled()` is what a foundation asks, and it is
+    // false long before this line runs.
+    //
+    // ⛔ THE HOST'S SENTENCE GOES TO THE CONSOLE, NEVER INTO THE THROW.
+    // `useSearch` exposes `error`, so what is thrown here is framework's own
+    // words: a foundation that draws it never shows a visitor a sentence about
+    // someone's provisioning state.
+    let declined
+    try {
+      declined = (await response.json())?.error
+    } catch {
+      /* not JSON — the status is all there is */
+    }
+    if (typeof declined === 'string' && declined.trim()) {
+      // Developer register: a console reader needs more than a number.
+      console.warn(`[uniweb] search endpoint declined: ${declined.trim()}`)
+    }
+    throw new Error(`Search endpoint returned ${response.status}`)
+  }
+
+  const payload = await response.json()
+  return {
+    from,
+    found: extractResults(payload).map((raw) => normalize(raw, own)),
+    total: Number.isInteger(payload?.total) ? payload.total : null,
+    // ⛔ A place further on in this list, and nothing else. Other servers name `next` too, for the
+    // address of a page, and one that doesn't go forward would be asked for forever.
+    next: Number.isInteger(payload?.next) && payload.next > from ? payload.next : null
+  }
+}
+
+/**
  * Create an `endpoint` provider bound to a Website.
  *
  * @param {Object} website - Website instance from @uniweb/core
@@ -127,7 +197,7 @@ export function createEndpointProvider(website, options = {}) {
   const { endpoint } = options
 
   return {
-    async query(text, { limit = 10, signal, ...options } = {}) {
+    async query(text, { limit = 10, offset = 0, signal, ...options } = {}) {
       // ⛔ No declared target, nowhere to go. With no default endpoint (see
       // `resolveEndpointUrl`) an empty resolution would otherwise become a
       // request to the site's own root, which answers HTML and parses as no
@@ -140,100 +210,69 @@ export function createEndpointProvider(website, options = {}) {
         )
       }
       const { findsNothing, asked, holds } = narrowing(website, options)
-      if (findsNothing) return { results: [], total: 0 }
+      if (findsNothing) return { results: [], total: 0, next: null }
 
-      const url = new URL(
+      const address = new URL(
         resolved,
         // A base is required to parse a relative path; in a non-browser context
         // (tests, SSR) there is no location, so use a placeholder we strip below.
         typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
       )
-
-      url.searchParams.set('q', text)
-      url.searchParams.set('lang', website.getActiveLocale())
-      url.searchParams.set('limit', String(limit))
+      address.searchParams.set('q', text)
+      address.searchParams.set('lang', website.getActiveLocale())
       // What the search is narrowed to, said to the server too, since it cuts at `limit` first.
-      for (const [name, value] of Object.entries(asked)) url.searchParams.set(name, value)
+      for (const [name, value] of Object.entries(asked)) address.searchParams.set(name, value)
 
-      const response = await fetch(url.toString(), {
-        signal,
-        headers: { Accept: 'application/json' }
-      })
-
-      if (!response.ok) {
-        // ⛔ A HOST'S DECLINE TEXT IS A DIAGNOSTIC, NEVER VISITOR COPY.
-        //
-        // This block used to argue the opposite — that an endpoint "explains
-        // why, in words meant for a visitor", so kit should carry that sentence
-        // up for a foundation to render. That is wrong, and it was ruled
-        // against on 2026-08-25: a control for a service the site does not have
-        // must not be DRAWN in the first place, so there is no place for an
-        // apology and nothing for a visitor to read. A site with no search is
-        // not broken; it simply has no search, the same way it has no contact
-        // form when submissions are not enabled.
-        //
-        // Two reasons it cannot be visitor copy even if one wanted it to be:
-        // it reports the operator's provisioning state to the public, and it
-        // arrives in one language from a service layer, bypassing the site's
-        // localization entirely. Any text a visitor reads is site content.
-        //
-        // ⇒ The message is kept because a developer reading a console needs
-        // more than "403". `isEnabled()` is what a foundation asks, and it is
-        // false long before this line runs.
-        //
-        // ⛔ THE HOST'S SENTENCE GOES TO THE CONSOLE, NEVER INTO THE THROW.
-        //
-        // It used to become the Error's message, and `useSearch` exposes
-        // `error` — so a foundation rendering it would have shown a visitor a
-        // host-authored English sentence about someone's provisioning state.
-        // The only thing preventing that was `client.js`'s local-index
-        // fallback swallowing the throw, which is incidental: that fallback
-        // exists to DEGRADE, and removing it (reasonable — on a host-served
-        // lane there is no index to fall back to) would have surfaced the
-        // sentence as its first act.
-        //
-        // ⇒ Splitting the two registers removes the ordering hazard entirely
-        // rather than documenting it: whatever reaches `error` is now
-        // framework-authored and carries no host prose, so the fallback can be
-        // removed on its own merits whenever someone wants to.
-        let declined
-        try {
-          declined = (await response.json())?.error
-        } catch {
-          /* not JSON — the status is all there is */
-        }
-        if (typeof declined === 'string' && declined.trim()) {
-          // Developer register: a console reader needs more than a number.
-          console.warn(`[uniweb] search endpoint declined: ${declined.trim()}`)
-        }
-        throw new Error(`Search endpoint returned ${response.status}`)
-      }
-
-      const payload = await response.json()
       const own = ownRoutes(website)
-      const results = extractResults(payload).map((raw) => normalize(raw, own))
+      const ask = (from, size) => askServer(address, { from, size, signal, own })
+
+      const first = await ask(offset, limit)
+      // A server that says where its list goes on can be asked for it from any place in it.
+      const goesOn = offset > 0 || first.next !== null
+      const results = []
+      let leftOut = false
+      let next = null
 
       // Applied here as well, because an endpoint of a site's own isn't expected to
       // know `schema`, `type` or `route`. One that does has looked only there, and this
       // finds nothing to take away.
-      const filtered = results.filter(holds)
+      const take = (part) => {
+        next = part.next
+        for (const [i, result] of part.found.entries()) {
+          if (!holds(result)) leftOut = true
+          else if (results.length < limit) results.push(result)
+          else {
+            next = goesOn ? part.from + i : null
+            return
+          }
+        }
+      }
+      take(first)
+
+      // ⭐ WHAT IS LEFT OUT IS MADE UP FOR, from further down the server's list: it cut that list at
+      // `limit` before anything was left out. On a site with three versions of its docs, the reader of
+      // one saw three or four results of the ten asked for. It is asked once more, for a longer part,
+      // which is nearly always enough; where it isn't, `next` goes on from there.
+      if (leftOut && next !== null && results.length < limit) {
+        try {
+          take(await ask(next, Math.max(limit, LONGER_PART)))
+        } catch (err) {
+          // What came first stands, and `next` still says where the rest begins.
+          if (err?.name === 'AbortError') throw err
+        }
+      }
 
       // How many matched, when the endpoint says. Null when it does not, and
       // null is a real answer — see `total` in client.js.
       //
-      // ⚠️ Discarded when that removed anything, because then the server counted a
+      // ⚠️ Discarded when anything was left out, because then the server counted a
       // DIFFERENT set: its number describes matches we just narrowed away. Reporting it
       // would render "showing 3 of 47" beside a filter that produced the 3 —
       // a number that is not wrong about anything the reader can see, which is
       // the worst kind. We cannot recompute it either: what arrived was already
-      // capped at `limit`, so the filtered count is a floor, not a total.
-      const narrowed = filtered.length !== results.length
-      const stated = Number.isInteger(payload?.total) ? payload.total : null
-
-      return {
-        results: filtered.slice(0, limit),
-        total: narrowed ? null : stated
-      }
+      // capped, so the filtered count is a floor, not a total. Nor does the server's count stand on a
+      // site with several versions of its docs: it isn't told which one is read, and counts them all.
+      return { results, total: leftOut || options.keep ? null : first.total, next }
     },
 
     // Nothing to warm: there is no index to download. Defined so every provider

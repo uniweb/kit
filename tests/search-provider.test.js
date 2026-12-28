@@ -524,7 +524,8 @@ describe('match totals', () => {
     })
     expect(await client.queryWithTotal('x')).toEqual({
       results: [expect.objectContaining({ id: 'a' })],
-      total: null
+      total: null,
+      next: null
     })
   })
 

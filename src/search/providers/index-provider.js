@@ -290,9 +290,9 @@ export function createIndexProvider(website, options = {}) {
   }
 
   return {
-    async query(text, { limit = 10, ...options } = {}) {
+    async query(text, { limit = 10, offset = 0, ...options } = {}) {
       const { findsNothing, holds } = narrowing(website, options)
-      if (findsNothing) return { results: [], total: 0 }
+      if (findsNothing) return { results: [], total: 0, next: null }
 
       const { engine, entries, structure } = await getEngine()
 
@@ -313,8 +313,9 @@ export function createIndexProvider(website, options = {}) {
       // Exact here, unlike the endpoint provider: the whole corpus is local, so
       // this counts every match after filtering and before the cut — the number
       // a "showing 10 of 47" needs, and 47 is knowable only on this side of the
-      // slice.
+      // slice. So is where the list goes on after it.
       const total = results.length
+      const end = offset + limit
 
       // ⭐ THE ENGINE SHAPES THE RESULT (`searchResult`), and a server answering
       // search shapes its own with the same call, so a result reads the same
@@ -323,10 +324,10 @@ export function createIndexProvider(website, options = {}) {
       // lowercase `indexOf`, so `cafe` ranked a page holding "café" and marked
       // nothing, and a record's `group` and `item` never reached its result.
       const page = results
-        .slice(0, limit)
+        .slice(offset, end)
         .map((entry) => engine.searchResult(entry, { terms: ranked.terms }))
 
-      return { results: page, total }
+      return { results: page, total, next: end < total ? end : null }
     },
 
     async preload() {

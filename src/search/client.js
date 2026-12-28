@@ -42,9 +42,13 @@
  * Provider contract (duck-typed, matching how the FetcherDispatcher treats
  * transports):
  *
- *   { query(text, opts) → Promise<SearchResult[]>,
+ *   { query(text, opts) → Promise<SearchResult[] | { results, total?, next? }>,
  *     preload?() → Promise<void>,
  *     clearCache?() → void }
+ *
+ * `opts` has `limit`, and `offset` for a part after the first: where it begins in the list, counted
+ * from the best. `next` is where the part after this one does. The parts put together are one list, in
+ * one order, whatever their size, and a provider that gives no `next` has only the first.
  *
  * The result contract is `@uniweb/projections/search/result`'s, one shape for every lane that
  * answers search.
@@ -110,20 +114,22 @@ async function loadProviderFactory(name, transports) {
 /**
  * Accept either provider return shape.
  *
- * A provider may return `SearchResult[]` or `{ results, total }`. Both are
+ * A provider may return `SearchResult[]` or `{ results, total, next }`. Both are
  * valid and the array form is not deprecated: `transport.query` is a public
  * seam a third party implements, and its documented contract has always been
  * "returns results". Widening that to an envelope would break every custom
  * transport in the field to add a number most of them cannot supply.
  *
  * An array therefore means "no count offered" → `total: null`, which is exactly
- * what null is for here. Our own two providers return the envelope.
+ * what null is for here, and no part after this one → `next: null`. Our own two
+ * providers return the envelope.
  */
-function normalizeQueryResult(returned) {
-  if (Array.isArray(returned)) return { results: returned, total: null }
+function normalizeQueryResult(returned, offset) {
+  if (Array.isArray(returned)) return { results: returned, total: null, next: null }
   const results = Array.isArray(returned?.results) ? returned.results : []
   const total = Number.isInteger(returned?.total) ? returned.total : null
-  return { results, total }
+  const next = Number.isInteger(returned?.next) && returned.next > offset ? returned.next : null
+  return { results, total, next }
 }
 
 /**
@@ -134,8 +140,18 @@ function normalizeQueryResult(returned) {
 function keptTo(keep, answer) {
   if (!keep) return answer
   const results = answer.results.filter((result) => keep(result.route))
-  return results.length === answer.results.length ? answer : { results, total: null }
+  return results.length === answer.results.length ? answer : { ...answer, results, total: null }
 }
+
+/** The answer to a search that asks nothing. */
+const nothing = () => ({ results: [], total: 0, next: null })
+
+/**
+ * The searches that an older version of the docs had no match for, and the latest answered in its
+ * place: the rest of their results come from the latest too. Kept with the site, since a search box
+ * drawn again, as after Back, has a client of its own.
+ */
+const latestInstead = new WeakMap()
 
 export function createSearchClient(website, options = {}) {
   const {
@@ -372,6 +388,8 @@ export function createSearchClient(website, options = {}) {
      * @param {string} query - Search query
      * @param {Object} queryOptions - Query options
      * @param {number} [queryOptions.limit] - Maximum results
+     * @param {number} [queryOptions.offset] - Where to begin in the list, counted from the best: for the
+     *   results after the first ones, the `next` that `queryWithTotal` gave
      * @param {string} [queryOptions.schema] - Only records of one entity type, named as a
      *   foundation names it elsewhere: `'@/person'`, `'@std/article'`
      * @param {string} [queryOptions.route] - Only one page and what is under it: `'/docs'`
@@ -384,7 +402,7 @@ export function createSearchClient(website, options = {}) {
     },
 
     /**
-     * The same query, plus how many matched.
+     * The same query, plus how many matched, and where the results after these begin.
      *
      * Exists because `query()` returns an array and a count cannot ride on one
      * without being silently dropped by `.slice()`/`.filter()`/spread — and
@@ -403,16 +421,21 @@ export function createSearchClient(website, options = {}) {
      * provider reporting a count for a set we then filtered locally reports
      * null instead, precisely so the two numbers are never inconsistent.
      *
+     * **`next` is the `offset` of the results after these, or null after the last.** The provider says
+     * it, never a sum made here: a search server that takes no `offset` gives none, however many it
+     * counts, and asked for a later part it would give the first again.
+     *
      * A search that failed answers with no results and its `error`, since a search box never throws at
      * a visitor, and "nothing found" isn't true of it.
      *
-     * @returns {Promise<{results: Array, total: number|null, error?: Error}>}
+     * @returns {Promise<{results: Array, total: number|null, next: number|null, error?: Error}>}
      */
     async queryWithTotal(query, queryOptions = {}) {
       const { limit = defaultLimit, schema, type, route, signal } = queryOptions
+      const offset = Math.max(0, Math.trunc(queryOptions.offset) || 0)
 
       const trimmed = query?.trim()
-      if (!trimmed) return { results: [], total: 0 }
+      if (!trimmed) return nothing()
 
       if (!website.isSearchEnabled()) {
         // ⭐ SILENT WHEN THE HOST DECLINED, loud when the author switched it
@@ -427,26 +450,38 @@ export function createSearchClient(website, options = {}) {
         // interchangeable — that one still guards a duck-typed website — so
         // only the WARNING became tier-aware.
         if (!hostDeclined) console.warn('Search is not enabled for this site')
-        return { results: [], total: 0 }
+        return nothing()
       }
 
       // The host declared the service and offered no address. Return empty
       // rather than requesting anything — the alternative is a fetch whose
       // answer is already known. Reached when `isSearchEnabled()` above did not
       // account for the decline, i.e. any website that is not a real `Website`.
-      if (hostDeclined) return { results: [], total: 0 }
+      if (hostDeclined) return nothing()
 
       // ⭐ A search keeps to the version being read, for every foundation. With no match there, on
       // an older version, it answers from the latest: an index may hold no older versions at all,
       // and a reader looking for something added since is better off finding it.
       const version = readVersion(website, website.activePage?.route)
-      const keep = version.hasVersions ? version.holds : undefined
-      const opts = { limit, schema, type, route, signal, keep }
+      const keptIn = async (provider, keep) => {
+        const returned = await provider.query(trimmed, { limit, offset, schema, type, route, signal, keep })
+        return titled(keptTo(keep, normalizeQueryResult(returned, offset)))
+      }
       const ask = async (provider) => {
-        const answer = titled(keptTo(keep, normalizeQueryResult(await provider.query(trimmed, opts))))
-        if (answer.results.length || !version.isOlderVersion) return answer
-        const latest = { ...opts, keep: version.isInLatest }
-        return titled(keptTo(version.isInLatest, normalizeQueryResult(await provider.query(trimmed, latest))))
+        if (!version.isOlderVersion) return keptIn(provider, version.hasVersions ? version.holds : undefined)
+        // Which of the two answers is settled by the first results, and the rest follow it.
+        const search = JSON.stringify([version.currentVersion.route, website.getActiveLocale(), trimmed, schema, type, route])
+        if (!latestInstead.has(website)) latestInstead.set(website, new Set())
+        const latest = latestInstead.get(website)
+        if (!offset) {
+          const answer = await keptIn(provider, version.holds)
+          if (answer.results.length) {
+            latest.delete(search)
+            return answer
+          }
+          latest.add(search)
+        }
+        return keptIn(provider, latest.has(search) ? version.isInLatest : version.holds)
       }
 
       try {
@@ -455,10 +490,12 @@ export function createSearchClient(website, options = {}) {
         // An aborted query is a caller decision, not a provider failure.
         if (err?.name === 'AbortError') throw err
 
-        const fallback = await fallbackToIndex(err)
+        // ⛔ The index has a list of its own, so the rest of a server's never comes from it. The results
+        // before these stand, and the same part can be asked for again.
+        const fallback = offset ? null : await fallbackToIndex(err)
         if (!fallback) {
           console.warn(`[uniweb] Search failed: ${err?.message}`)
-          return { results: [], total: null, error: err }
+          return { results: [], total: null, next: null, error: err }
         }
         try {
           const answer = await ask(fallback)
@@ -470,7 +507,7 @@ export function createSearchClient(website, options = {}) {
           return answer
         } catch (fallbackErr) {
           console.warn(`[uniweb] Search fallback failed: ${fallbackErr?.message}`)
-          return { results: [], total: null, error: err }
+          return { results: [], total: null, next: null, error: err }
         }
       }
     },

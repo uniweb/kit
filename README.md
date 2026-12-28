@@ -389,11 +389,11 @@ A component is written once against both.
 Main search hook with debouncing and state management.
 
 ```jsx
-import { useSearch, useWebsite } from '@uniweb/kit'
+import { Link, useSearch, useWebsite } from '@uniweb/kit'
 
 function SearchComponent() {
   const { website } = useWebsite()
-  const { query, results, isLoading, isEnabled, preload } = useSearch(website)
+  const { query, results, next, more, isLoading, isEnabled } = useSearch(website)
 
   if (!isEnabled) return null
 
@@ -402,12 +402,15 @@ function SearchComponent() {
       <input onChange={e => query(e.target.value)} placeholder="Search..." />
       {isLoading && <span>Searching...</span>}
       {results.map(r => (
-        <a key={r.id} href={r.href}>{r.title}</a>
+        <Link key={r.id} href={r.href}>{r.title}</Link>
       ))}
+      {next && <button onClick={more}>More</button>}
     </div>
   )
 }
 ```
+
+`limit` is how many show at a time, 10 by default, and `more()` adds as many again until `next` is `null`.
 
 ### useSearchPrefetch
 
@@ -473,7 +476,10 @@ const people = await client.query('ada', { schema: '@/person' })
 // `total` is null when the active provider cannot say (a deployment fact, not an
 // error): the local index always knows it; an endpoint knows it only if it
 // reports one. Render the count conditionally, the results unconditionally.
-const { results: page, total } = await client.queryWithTotal('authentication', { limit: 5 })
+const { results: page, total, next } = await client.queryWithTotal('authentication', { limit: 5 })
+
+// The results after those. `next` is null after the last.
+if (next) await client.queryWithTotal('authentication', { limit: 5, offset: next })
 
 // Preload index
 await client.preload()

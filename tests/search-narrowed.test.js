@@ -132,7 +132,7 @@ describe.each([
   it('a type none of the site\'s queries reads finds nothing, and nothing is asked for', async () => {
     const answers = answersWith(ENTRIES)
     const answer = await client({ answers, search }).queryWithTotal('glacier', { schema: '@other/person' })
-    expect(answer).toEqual({ results: [], total: 0 })
+    expect(answer).toEqual({ results: [], total: 0, next: null })
     expect(answers).not.toHaveBeenCalled()
   })
 
@@ -158,7 +158,7 @@ describe.each([
   it('the three narrow together', async () => {
     expect(routes(await ask({ type: 'page', route: '/people-and-places' }))).toEqual(['/people-and-places'])
     expect(routes(await ask({ type: 'record', schema: '@/person', route: '/people/ada' }))).toEqual(['/people/ada'])
-    expect(await ask({ type: 'page', schema: '@/person' })).toEqual({ results: [], total: 0 })
+    expect(await ask({ type: 'page', schema: '@/person' })).toEqual({ results: [], total: 0, next: null })
   })
 })
 
@@ -189,7 +189,7 @@ describe('a server that knows none of the three', () => {
 
   it('answers from everything, and what was not asked for is left out, with no count', async () => {
     expect(await ask({ schema: '@/person' }).then((answer) => [routes(answer), answer.total])).toEqual([['/people/ada', '/people/bo'], null])
-    expect(await ask({ schema: '@/person', limit: 2 })).toEqual({ results: [], total: null })
+    expect(await ask({ schema: '@/person', limit: 2 })).toEqual({ results: [], total: null, next: null })
   })
 })
 

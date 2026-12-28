@@ -8,6 +8,19 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { createSearchClient, loadSearchIndex } from './client.js'
 import { useShortcut } from '../hooks/useShortcut.js'
 
+const NOTHING = { results: [], total: null, next: null }
+const AT_REST = { loadingMore: false, moreError: null }
+
+/**
+ * The lists that `more` made longer, kept with the site for the visit, so a search its visitor comes
+ * back to is as long as they left it.
+ */
+const lengthened = new WeakMap()
+
+/** A search, with who answers it and where it was made: the page says which version of the docs it looks in. */
+const nameOf = (client, website, text, options) =>
+  JSON.stringify([client.getProviderName(), website.activePage?.route, website.getActiveLocale?.(), text, options])
+
 /**
  * Hook to create and use a search client
  *
@@ -17,7 +30,7 @@ import { useShortcut } from '../hooks/useShortcut.js'
  *
  * @example
  * function SearchComponent() {
- *   const { query, results, total, isLoading, error } = useSearch(website)
+ *   const { query, results, total, next, more, isLoading } = useSearch(website)
  *
  *   return (
  *     <div>
@@ -25,6 +38,7 @@ import { useShortcut } from '../hooks/useShortcut.js'
  *       {isLoading && <span>Searching...</span>}
  *       {total !== null && <span>Showing {results.length} of {total}</span>}
  *       {results.map(r => <SearchResult key={r.id} result={r} />)}
+ *       {next && <button onClick={more}>More</button>}
  *     </div>
  *   )
  * }
@@ -32,10 +46,10 @@ import { useShortcut } from '../hooks/useShortcut.js'
 export function useSearch(website, options = {}) {
   const { debounceMs = 150, ...clientOptions } = options
 
-  const [results, setResults] = useState([])
-  const [total, setTotal] = useState(null)
+  const [{ results, total, next }, setFound] = useState(NOTHING)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [{ loadingMore, moreError }, setFurther] = useState(AT_REST)
   const [lastQuery, setLastQuery] = useState('')
 
   // Create search client (memoized)
@@ -47,6 +61,8 @@ export function useSearch(website, options = {}) {
   // Track pending search for debounce/cancellation
   const pendingRef = useRef(null)
   const timeoutRef = useRef(null)
+  // The list being drawn, with the search that gave it, for `more` to go on with
+  const listRef = useRef(null)
 
   // Cleanup on unmount
   useEffect(() => {
@@ -58,8 +74,9 @@ export function useSearch(website, options = {}) {
   }, [])
 
   /**
-   * Execute a search query. `queryOptions` are `createSearchClient`'s: `limit`, and what to narrow
-   * the search to, such as the records of one entity type (`{ schema: '@/person' }`).
+   * Execute a search query. `queryOptions` are `createSearchClient`'s: `limit`, what to narrow the
+   * search to, such as the records of one entity type (`{ schema: '@/person' }`), and `offset`, for a
+   * page of the results in place of the first ones.
    */
   const query = useCallback(async (searchQuery, queryOptions = {}) => {
     const trimmed = searchQuery?.trim() || ''
@@ -75,8 +92,9 @@ export function useSearch(website, options = {}) {
     // otherwise land under a box that holds nothing.
     if (!trimmed) {
       pendingRef.current = null
-      setResults([])
-      setTotal(0)
+      listRef.current = null
+      setFound({ ...NOTHING, total: 0 })
+      setFurther(AT_REST)
       setIsLoading(false)
       setError(null)
       return []
@@ -91,6 +109,21 @@ export function useSearch(website, options = {}) {
     // Mark this search as pending
     const searchId = Symbol('search')
     pendingRef.current = searchId
+    setFurther(AT_REST)
+
+    // What `more` asks with too. A signal is for the one request.
+    const { signal, ...narrowedTo } = queryOptions
+    const search = { id: searchId, text: trimmed, options: narrowedTo, name: nameOf(client, website, trimmed, narrowedTo) }
+
+    // A list they had made longer is there at once, so Back finds the page as tall as it was.
+    const kept = lengthened.get(website)?.get(search.name)
+    if (kept) {
+      listRef.current = { ...search, ...kept }
+      setFound(kept)
+      setIsLoading(false)
+      setError(null)
+      return kept.results
+    }
 
     // Debounce the actual search
     return new Promise((resolve) => {
@@ -105,8 +138,7 @@ export function useSearch(website, options = {}) {
         setError(null)
 
         try {
-          const { results: searchResults, total: matchTotal, error: failed = null } =
-            await client.queryWithTotal(trimmed, queryOptions)
+          const { error: failed = null, ...found } = await client.queryWithTotal(trimmed, queryOptions)
 
           // Skip if a newer search was started
           if (pendingRef.current !== searchId) {
@@ -114,13 +146,13 @@ export function useSearch(website, options = {}) {
             return
           }
 
-          setResults(searchResults)
-          setTotal(matchTotal)
+          listRef.current = { ...search, ...found }
+          setFound(found)
           setError(failed)
           setIsLoading(false)
           // Resolves with the ARRAY, unchanged — this hook's promise is a
           // published surface and the count is available as state instead.
-          resolve(searchResults)
+          resolve(found.results)
         } catch (err) {
           // Skip if a newer search was started
           if (pendingRef.current !== searchId) {
@@ -128,15 +160,55 @@ export function useSearch(website, options = {}) {
             return
           }
 
+          listRef.current = null
           setError(err)
-          setResults([])
-          setTotal(null)
+          setFound(NOTHING)
           setIsLoading(false)
           resolve([])
         }
       }, debounceMs)
     })
-  }, [client, debounceMs])
+  }, [website, client, debounceMs])
+
+  /**
+   * Show as many results again, after the ones drawn. It asks nothing after the last, while it is
+   * already asking, or once other words have been typed. Where it couldn't have them, calling it again
+   * tries again.
+   */
+  const more = useCallback(async () => {
+    const list = listRef.current
+    if (!list?.next || list.asking || pendingRef.current !== list.id) return
+
+    list.asking = true
+    setFurther({ loadingMore: true, moreError: null })
+    const part = await client
+      .queryWithTotal(list.text, { ...list.options, offset: list.next })
+      .catch((err) => ({ error: err }))
+    list.asking = false
+
+    // Other words were typed meanwhile, and what they find is drawn in this list's place.
+    if (pendingRef.current !== list.id) return
+    if (part.error) {
+      setFurther({ loadingMore: false, moreError: part.error })
+      return
+    }
+
+    // ⭐ A result comes once. Where something was added above it since the first ones came, it moved
+    // down the server's list, and this part begins with it.
+    const drawn = new Set(list.results.map((result) => result.id).filter(Boolean))
+    const found = {
+      results: [...list.results, ...part.results.filter((result) => !drawn.has(result.id))],
+      // Unknown once is unknown: where something was left out of one part, the server's count, which
+      // another part repeats, is of more than what is drawn.
+      total: list.total === null ? null : part.total,
+      next: part.next,
+    }
+    listRef.current = { ...list, ...found }
+    if (!lengthened.has(website)) lengthened.set(website, new Map())
+    lengthened.get(website).set(list.name, found)
+    setFound(found)
+    setFurther(AT_REST)
+  }, [website, client])
 
   /**
    * Clear search results
@@ -147,8 +219,9 @@ export function useSearch(website, options = {}) {
       timeoutRef.current = null
     }
     pendingRef.current = null
-    setResults([])
-    setTotal(null)
+    listRef.current = null
+    setFound(NOTHING)
+    setFurther(AT_REST)
     setLastQuery('')
     setError(null)
     setIsLoading(false)
@@ -173,13 +246,19 @@ export function useSearch(website, options = {}) {
     // `null` means the active provider cannot say, which is a normal state and
     // not an error: render the count conditionally, the results always.
     total,
+    // Where the results after these begin, so there are more, or `null` after the last.
+    next,
     isLoading,
     error,
+    // The same two for `more`, whose results are added to the ones drawn.
+    loadingMore,
+    moreError,
     lastQuery,
     isEnabled: client?.isEnabled() ?? false,
 
     // Actions
     query,
+    more,
     clear,
     preload,
 
