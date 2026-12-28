@@ -72,14 +72,21 @@ function applyLocale(route, website) {
   const defaultLocale = website.getDefaultLocale?.()
   if (!activeLocale || activeLocale === defaultLocale) return route
 
+  // The page's own address is what a translation names, never the `#section` or the `?q=…` after it.
+  // ⛔ Until 2026-12-27 the whole href was looked up, so a link to a section of a page, or to the
+  // search page with words in it, kept the untranslated address.
+  const at = route.search(/[?#]/)
+  const path = at < 0 ? route : route.slice(0, at)
+  const rest = at < 0 ? '' : route.slice(at)
+
   // Translate the slug for this locale (e.g. /about → /acerca-de). A route
   // with no translation comes back unchanged.
-  const translated = website.translateRoute ? website.translateRoute(route, activeLocale) : route
+  const translated = website.translateRoute ? website.translateRoute(path, activeLocale) : path
 
   const prefix = `/${activeLocale}`
-  if (translated === prefix || translated.startsWith(`${prefix}/`)) return translated
+  if (translated === prefix || translated.startsWith(`${prefix}/`)) return translated + rest
 
-  return translated === '/' ? `${prefix}/` : `${prefix}${translated}`
+  return (translated === '/' ? `${prefix}/` : `${prefix}${translated}`) + rest
 }
 
 /**

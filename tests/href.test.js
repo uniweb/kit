@@ -213,6 +213,17 @@ describe('resolveRoute — locale', () => {
     expect(resolveRoute('/about', site)).toBe('/es/acerca-de')
   })
 
+  // ⛔ Until 2026-12-27 the lookup took the whole href, so these kept the untranslated address.
+  it('translates the page of a link to a section of it, or with a query', () => {
+    const site = makeLocalizedWebsite({ routes: { '/about': '/acerca-de', '/search': '/buscar' }, pages: { about: '/about#team' } })
+
+    expect(resolveRoute('/about#team', site)).toBe('/es/acerca-de#team')
+    expect(resolveRoute('page:about', site)).toBe('/es/acerca-de#team')
+    expect(resolveRoute('/search?q=ada&type=page', site)).toBe('/es/buscar?q=ada&type=page')
+    expect(resolveRoute('/?utm=x#top', site)).toBe('/es/?utm=x#top')
+    expect(resolveRoute('/es/acerca-de?x=1', site)).toBe('/es/acerca-de?x=1')
+  })
+
   it('does nothing in the default locale', () => {
     expect(resolveRoute('/about', makeLocalizedWebsite({ active: 'en' }))).toBe('/about')
   })
