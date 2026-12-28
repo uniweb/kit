@@ -8,10 +8,11 @@
  * ```jsx
  * export default function People({ content, block }) {
  *   const [unit, setUnit] = usePageState('unit', '')
+ *   const [name, setName] = usePageState('name', '')
  *   const { records, loading, next, more } = useRecords({
  *     block,
- *     key: 'people',                                  // content.data.people
- *     where: unit ? { 'unit.entity': unit } : null,   // what the visitor chose
+ *     key: 'people',                                             // content.data.people
+ *     where: { 'unit.entity': unit, name: { contains: name } },  // what the visitor chose
  *   })
  *   …
  * }
@@ -56,7 +57,7 @@ const NOTHING = { records: null, next: false }
  * @param {string} [from.query] - in their place, one of the site's queries by its name, for a component no
  *   section fills. Nothing of it is in the page's HTML, so a section's main list comes from its key.
  * @param {Object|null} [from.where] - the visitor's condition, as a query's `where`. A part not chosen is
- *   `undefined`
+ *   `undefined`, or an empty text
  * @param {string|null} [from.sort] - their order, as a query's `sort`
  * @param {number} [from.limit] - how many at a time, where the section's fetch doesn't say
  * @returns {{ records: Object[]|null, loading: boolean, error: string|null, next: boolean,
@@ -158,11 +159,17 @@ export function useRecords(from) {
 }
 
 /**
- * What a condition says. A part that is `undefined`, as a choice not made is, is left out, and so is one with
+ * What a condition says. A part with no value, as a choice not made is, is left out, and so is one with
  * nothing left in it, as a query's own clause is when its `:slug` has no value. So each filter of a list is
- * one line of `where`, chosen or not. An empty list the caller wrote, `{ in: [] }`, stays: it matches nothing.
+ * one line of `where`, chosen or not.
+ *
+ * ⭐ No value is `undefined` or an empty text, which is what a box nobody typed in holds and what a list of
+ * choices has for "all". The query language counts an empty text as none too, and has no condition for it: a
+ * `contains` of one matches nothing, so the list would open empty. `null` is a condition, for a field with no
+ * value, and so is an empty list the caller wrote, `{ in: [] }`, which matches nothing.
  */
 function said(part) {
+  if (part === '') return undefined
   if (!part || typeof part !== 'object') return part
   const kept = Object.entries(part).map(([name, value]) => [name, said(value)]).filter(([, value]) => value !== undefined)
   if (Array.isArray(part)) return kept.length || !part.length ? kept.map(([, value]) => value) : undefined

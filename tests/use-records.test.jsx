@@ -208,6 +208,35 @@ describe('a choice', () => {
     expect(last().error).toBeNull()
   })
 
+  it('⭐ nobody has made yet is an empty text, as a box and a list of choices hold it: the list opens whole', async () => {
+    const { block } = await drawn()
+    let choose
+    const Filters = () => {
+      const [{ unit, text, either }, set] = useState({ unit: '', text: '', either: '' })
+      choose = set
+      note(useRecords({ block, key: 'people', where: { unit, name: { contains: text }, or: [{ unit: either }, { name: either }] } }))
+      return null
+    }
+    render(<Section block={block} as={Filters} />)
+    expect(last()).toMatchObject({ n: 24, loading: false })
+    expect(service.asked).toHaveLength(0)
+    await act(() => new Promise((done) => setTimeout(done, 260)))
+    act(() => choose({ unit: '', text: '003', either: 'arts' }))
+    await settled()
+    expect(service.asked.map((q) => q.narrow.where)).toEqual([
+      { and: [{ active: true }, { name: { contains: '003' }, or: [{ unit: 'arts' }, { name: 'arts' }] }] },
+    ])
+    expect(last().records.map((p) => p.$uuid)).toEqual(['p3'])
+  })
+
+  it('of a field with no value is `null`, which is asked', async () => {
+    const { block } = await drawn()
+    render(<Section block={block} where={{ unit: null }} />)
+    await settled()
+    expect(service.asked[0].narrow.where).toEqual({ and: [{ active: true }, { unit: null }] })
+    expect(last().records).toEqual([])
+  })
+
   it('not made is `undefined`, and its part of the condition is left out', async () => {
     const { block } = await drawn()
     let choose
